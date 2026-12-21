@@ -3,6 +3,7 @@ require_once __DIR__ . '/app/bootstrap.php';
 require_once __DIR__ . '/app/auth.php';
 require_once __DIR__ . '/app/db.php';
 require_once __DIR__ . '/app/controllers/common.php';
+require_once __DIR__ . '/app/medical_documents.php';
 
 auth_require_role(['admin','dokter','perawat']);
 $u = auth_user();
@@ -168,7 +169,13 @@ if ($action === 'update_visit') {
   );
 
   flash_set('ok','Kunjungan diperbarui.');
-  if (($_POST['save_mode'] ?? '') === 'pdf') redirect('/visit_pdf.php?id=' . $id);
+  if (($_POST['save_mode'] ?? '') === 'pdf') {
+    if(med_ready()){
+      $currentDoc=med_latest('visit',$id);
+      redirect('/document.php?type=visit&id='.$id.($currentDoc&&med_status($currentDoc)==='valid'?'&revision=1':''));
+    }
+    redirect('/visit_pdf.php?id=' . $id);
+  }
   $pid = (int)($_POST['patient_id'] ?? 0);
   redirect('/visits.php?patient_id=' . $pid);
 }

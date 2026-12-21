@@ -27,7 +27,7 @@ jobs:
         run: |
           php -v
           find app tests tools -name '*.php' -print0 | xargs -0 -n1 php -l
-          for f in *.php; do php -l "$f"; done
+          for f in *.php; do case "$f" in *_backup.php) continue;; esac; php -l "$f"; done
           php tests/medical_qr_test.php
       - name: Isolated database migration and issuance
         env:

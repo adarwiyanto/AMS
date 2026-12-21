@@ -79,6 +79,14 @@ if ($visitId > 0) {
   $rxList = $st->fetchAll();
 }
 
+$rxSelected=null;$rxPreview=null;$registryReady=med_ready();
+if($visit&&$registryReady&&$rxList){
+  $requested=(int)($_GET['preview_id']??$rxList[0]['id']);
+  foreach($rxList as $candidate)if((int)$candidate['id']===$requested){$rxSelected=$candidate;break;}
+  if(!$rxSelected)$rxSelected=$rxList[0];
+  $issued=med_latest('rx',(int)$rxSelected['id']);
+  $rxPreview=$issued&&med_status($issued)==='valid'?'/document_pdf.php?id='.$issued['id']:'/document_pdf.php?type=rx&source='.$rxSelected['id'];
+}
 $title = "Resep Obat";
 require __DIR__ . '/app/views/partials/header.php';
 ?>
@@ -170,7 +178,19 @@ require __DIR__ . '/app/views/partials/header.php';
 <?php endif; ?>
 
 <?php if ($visit): ?>
-  <div class="card">
+<div class="ams-rx-workspace">
+  <aside class="card ams-rx-history">
+    <h2 class="h1">Riwayat Resep</h2>
+    <?php foreach($rxList as $item): ?>
+      <a class="doc-history-item <?= $rxSelected&&$rxSelected['id']===$item['id']?'selected':'' ?>" href="<?= e(url('/prescriptions.php?visit_id='.$visitId.'&preview_id='.$item['id'])) ?>"><strong><?= e($item['rx_no']) ?></strong><span class="muted"><?= e($item['created_at']) ?></span></a>
+      <?php if(!$registryReady):?><a class="btn small secondary" target="_blank" rel="noopener" href="<?= e(url('/print_rx.php?id='.$item['id'])) ?>">Print Resep Lama</a><?php endif;?>
+    <?php endforeach;if(!$rxList):?><p class="muted">Belum ada resep.</p><?php endif;?>
+  </aside>
+  <section class="card ams-rx-paper">
+    <div class="doc-toolbar"><strong>Preview Resep A5</strong><?php if($rxSelected):?><a class="btn small" href="<?= e(url('/document.php?type=rx&id='.$rxSelected['id'])) ?>">Kelola / Cetak</a><?php endif;?></div>
+    <?php if($rxPreview):?><iframe class="doc-preview-frame" src="<?= e(url($rxPreview)) ?>" title="Preview resep A5"></iframe><?php else:?><div class="rx-paper-empty"><div><strong>148 × 210 mm (A5)</strong><p>Resep akan ditampilkan setelah disimpan.</p></div></div><?php endif;?>
+  </section>
+  <div class="card ams-rx-compose">
     <div class="h1" style="font-size:16px">Buat Resep</div>
     <form method="post" class="grid">
       <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
@@ -193,22 +213,8 @@ require __DIR__ . '/app/views/partials/header.php';
     </form>
   </div>
 
-  <div class="card">
-    <div class="h1" style="font-size:16px">Riwayat Resep</div>
-    <table class="table">
-      <thead><tr><th>No Resep</th><th>Tanggal</th><th>Aksi</th></tr></thead>
-      <tbody>
-        <?php foreach ($rxList as $rx): ?>
-          <tr>
-            <td><?= e($rx['rx_no']) ?></td>
-            <td><?= e($rx['created_at']) ?></td>
-            <td><a class="btn small" href="<?= e(url('/print_rx.php?id='.(int)$rx['id'])) ?>" target="_blank">Preview / Cetak</a></td>
-          </tr>
-        <?php endforeach; ?>
-        <?php if (!$rxList): ?><tr><td colspan="3" class="muted">Belum ada resep.</td></tr><?php endif; ?>
-      </tbody>
-    </table>
-  </div>
+</div>
+
 <?php endif; ?>
 
 <script src="<?= e(url('/public/assets/js/rx_items.js')) ?>"></script>
