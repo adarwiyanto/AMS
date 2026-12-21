@@ -3,6 +3,7 @@ require_once __DIR__ . '/app/bootstrap.php';
 require_once __DIR__ . '/app/auth.php';
 require_once __DIR__ . '/app/db.php';
 require_once __DIR__ . '/app/controllers/common.php';
+require_once __DIR__ . '/app/medical_documents.php';
 
 auth_require_role(['admin','dokter','perawat']); // sekretariat tidak boleh membuat rujukan
 $u = auth_user();
@@ -76,6 +77,8 @@ if ($action === 'create_ref') {
     [$visitId, (int)$visit['patient_id'], (int)$visit['doctor_id'], $refNo, $toDoctor, $toSpec, $diag, now_dt()]
   );
 
+  $newDocumentSource=(int)db()->lastInsertId();
+  if(med_ready())redirect('/document.php?type=referral&id='.$newDocumentSource);
   flash_set('ok','Rujukan dibuat. No: ' . $refNo);
   redirect('/referrals.php?visit_id=' . $visitId);
 }
@@ -102,6 +105,7 @@ require __DIR__ . '/app/views/partials/header.php';
     <div class="muted">Kunjungan: <?= e($visit['visit_no']) ?> | Pasien: <?= e($visit['mrn'].' - '.$visit['full_name']) ?></div>
   <?php else: ?>
     <div class="muted">Rekap rujukan berdasarkan rentang waktu.</div>
+    <div style="margin-top:12px"><a class="btn" href="<?= e(url('/visits.php')) ?>">+ Buat Rujukan dari Pemeriksaan</a></div>
   <?php endif; ?>
 </div>
 
@@ -169,7 +173,7 @@ require __DIR__ . '/app/views/partials/header.php';
             <td><?= e($r['sender_name'] ?? '-') ?></td>
             <td><?= e($r['referred_to_doctor'].' / '.$r['referred_to_specialty']) ?></td>
             <td>
-              <a class="btn small" href="<?= e(url('/print_referral.php?id='.(int)$r['id'])) ?>" target="_blank">Print</a>
+              <a class="btn small" href="<?= e(url('/print_referral.php?id='.(int)$r['id'])) ?>" target="_blank">Preview / Cetak</a>
             </td>
           </tr>
         <?php endforeach; ?>
@@ -214,7 +218,7 @@ require __DIR__ . '/app/views/partials/header.php';
       </div>
 
       <div class="col-12" style="display:flex;justify-content:flex-end">
-        <button class="btn" type="submit">Simpan Rujukan</button>
+        <button class="btn" type="submit">Simpan &amp; Preview</button>
       </div>
     </form>
   </div>
@@ -239,7 +243,7 @@ require __DIR__ . '/app/views/partials/header.php';
             <td><?= e($r['referred_to_doctor']) ?></td>
             <td><?= e($r['referred_to_specialty']) ?></td>
             <td>
-              <a class="btn small" href="<?= e(url('/print_referral.php?id='.(int)$r['id'])) ?>" target="_blank">Print</a>
+              <a class="btn small" href="<?= e(url('/print_referral.php?id='.(int)$r['id'])) ?>" target="_blank">Preview / Cetak</a>
             </td>
           </tr>
         <?php endforeach; ?>

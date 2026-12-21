@@ -5,6 +5,11 @@ require_once __DIR__ . '/app/db.php';
 require_once __DIR__ . '/app/controllers/common.php';
 
 auth_require();
+require_once __DIR__ . '/app/medical_documents.php';
+if (med_ready()) {
+  redirect('/document.php?type=consent&id='.(int)($_GET['id']??0));
+}
+
 $u = auth_user();
 $settings = get_settings();
 

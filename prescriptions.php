@@ -3,6 +3,7 @@ require_once __DIR__ . '/app/bootstrap.php';
 require_once __DIR__ . '/app/auth.php';
 require_once __DIR__ . '/app/db.php';
 require_once __DIR__ . '/app/controllers/common.php';
+require_once __DIR__ . '/app/medical_documents.php';
 
 auth_require_role(['admin','dokter','perawat']);
 $u = auth_user();
@@ -64,6 +65,8 @@ if ($action === 'create_rx' && $visit) {
   db_exec("INSERT INTO prescriptions(visit_id, rx_no, content, created_at) VALUES(?,?,?,?)",
     [$visitId, $rxNo, $content, now_dt()]
   );
+  $newDocumentSource=(int)db()->lastInsertId();
+  if(med_ready())redirect('/document.php?type=rx&id='.$newDocumentSource);
   flash_set('ok','Resep dibuat. No: ' . $rxNo);
   redirect('/prescriptions.php?visit_id=' . $visitId);
 }
@@ -76,16 +79,17 @@ if ($visitId > 0) {
   $rxList = $st->fetchAll();
 }
 
-$title = "Resep";
+$title = "Resep Obat";
 require __DIR__ . '/app/views/partials/header.php';
 ?>
 
 <div class="card">
-  <div class="h1">Resep</div>
+  <div class="h1">Resep Obat</div>
   <?php if ($visit): ?>
     <div class="muted">Kunjungan: <?= e($visit['visit_no']) ?> | Pasien: <?= e($visit['mrn'].' - '.$visit['full_name']) ?></div>
   <?php else: ?>
     <div class="muted">Rekap resep berdasarkan rentang waktu.</div>
+    <div style="margin-top:12px"><a class="btn" href="<?= e(url('/visits.php')) ?>">+ Buat Resep dari Pemeriksaan</a></div>
   <?php endif; ?>
 </div>
 
@@ -151,7 +155,7 @@ require __DIR__ . '/app/views/partials/header.php';
             <td><?= e(($rx['mrn'] ?? '').' - '.($rx['full_name'] ?? '')) ?></td>
             <td><?= e($rx['visit_no'] ?? '-') ?></td>
             <td>
-              <a class="btn small" href="<?= e(url('/print_rx.php?id='.(int)$rx['id'])) ?>" target="_blank">Print Resep</a>
+              <a class="btn small" href="<?= e(url('/print_rx.php?id='.(int)$rx['id'])) ?>" target="_blank">Preview / Cetak</a>
             </td>
           </tr>
         <?php endforeach; ?>
@@ -160,7 +164,8 @@ require __DIR__ . '/app/views/partials/header.php';
     </table>
   </div>
 
-  <?php require __DIR__ . '/app/views/partials/footer.php'; ?>
+  <script src="<?= e(url('/public/assets/js/rx_items.js')) ?>"></script>
+<?php require __DIR__ . '/app/views/partials/footer.php'; ?>
   <?php exit; ?>
 <?php endif; ?>
 
@@ -172,11 +177,18 @@ require __DIR__ . '/app/views/partials/header.php';
       <input type="hidden" name="action" value="create_rx">
       <input type="hidden" name="visit_id" value="<?= (int)$visitId ?>">
       <div class="col-12">
-        <div class="label">Isi resep</div>
-        <textarea class="input" name="content" placeholder="R/ ..."></textarea>
+        <div class="label">Rincian Obat</div>
+        <div id="rxItems" class="rx-items" aria-label="Rincian obat">
+          <div class="rx-item"><label>Nama obat<input class="input" data-rx="drug" placeholder="Nama / kekuatan"></label><label>Dosis<input class="input" data-rx="dose" placeholder="Dosis"></label><label>Aturan pakai<input class="input" data-rx="directions" placeholder="Aturan pakai"></label><label>Jumlah<input class="input" data-rx="quantity" placeholder="Jumlah / satuan"></label><button type="button" class="btn small secondary" data-rx-remove aria-label="Hapus baris">×</button></div>
+        </div>
+        <button id="rxAdd" class="btn small secondary" type="button">+ Tambah Obat</button>
+        <button id="rxAppend" class="btn small secondary" type="button">Masukkan ke Isi Resep</button>
+        <div id="rxError" class="muted" role="status"></div>
+        <div class="label">Isi resep (bebas diedit)</div>
+        <textarea class="input" id="rxContent" name="content" placeholder="R/ ..."></textarea>
       </div>
       <div class="col-12" style="display:flex;justify-content:flex-end">
-        <button class="btn" type="submit">Simpan Resep</button>
+        <button class="btn" type="submit">Simpan &amp; Preview</button>
       </div>
     </form>
   </div>
@@ -190,7 +202,7 @@ require __DIR__ . '/app/views/partials/header.php';
           <tr>
             <td><?= e($rx['rx_no']) ?></td>
             <td><?= e($rx['created_at']) ?></td>
-            <td><a class="btn small" href="<?= e(url('/print_rx.php?id='.(int)$rx['id'])) ?>" target="_blank">Print Resep</a></td>
+            <td><a class="btn small" href="<?= e(url('/print_rx.php?id='.(int)$rx['id'])) ?>" target="_blank">Preview / Cetak</a></td>
           </tr>
         <?php endforeach; ?>
         <?php if (!$rxList): ?><tr><td colspan="3" class="muted">Belum ada resep.</td></tr><?php endif; ?>
@@ -199,4 +211,5 @@ require __DIR__ . '/app/views/partials/header.php';
   </div>
 <?php endif; ?>
 
+<script src="<?= e(url('/public/assets/js/rx_items.js')) ?>"></script>
 <?php require __DIR__ . '/app/views/partials/footer.php'; ?>

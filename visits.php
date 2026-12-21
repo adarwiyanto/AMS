@@ -208,11 +208,11 @@ if ($patientId <= 0) {
   $st->execute([$d1, $d2]);
   $rows = $st->fetchAll();
 
-  $title = "Kunjungan";
+  $title = "Pemeriksaan Pasien";
   require __DIR__ . '/app/views/partials/header.php';
   ?>
   <div class="card">
-    <div class="h1">Kunjungan</div>
+    <div class="h1">Pemeriksaan Pasien</div>
     <div class="muted">Rekap pendaftaran berobat (NEW/DONE) berdasarkan rentang waktu.</div>
   </div>
 
@@ -270,6 +270,7 @@ if ($patientId <= 0) {
                 <a class="btn small" href="<?= e(url('/print_visit.php?id='.(int)$r['handled_visit_id'])) ?>" target="_blank">Print Hasil</a>
                 <a class="btn small secondary" href="<?= e(url('/prescriptions.php?visit_id='.(int)$r['handled_visit_id'])) ?>">Resep</a>
                 <a class="btn small secondary" href="<?= e(url('/referrals.php?visit_id='.(int)$r['handled_visit_id'])) ?>">Rujukan</a>
+                <a class="btn small secondary" href="<?= e(url('/health_certificates.php?visit_id='.(int)$r['handled_visit_id'])) ?>">Surat Sehat</a>
               <?php else: ?>
                 <span class="muted">Belum ditangani</span>
               <?php endif; ?>
@@ -306,7 +307,7 @@ if ($patientId > 0) {
   $visits = $st->fetchAll();
 }
 
-$title = "Kunjungan";
+$title = "Pemeriksaan Pasien";
 require __DIR__ . '/app/views/partials/header.php';
 ?>
 <style>
@@ -319,7 +320,7 @@ require __DIR__ . '/app/views/partials/header.php';
 </style>
 
 <div class="card">
-  <div class="h1">Kunjungan</div>
+  <div class="h1">Pemeriksaan Pasien</div>
   <form method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
     <div style="min-width:320px;flex:1">
       <div class="label">Pilih pasien (atau ketik lalu pilih)</div>
@@ -352,12 +353,12 @@ require __DIR__ . '/app/views/partials/header.php';
   <div class="card">
     <div class="h1" style="font-size:16px">Tambah Kunjungan Baru</div>
 
-    <form method="post" class="grid" autocomplete="off" enctype="multipart/form-data">
+    <form method="post" class="grid ams-exam-form" autocomplete="off" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
       <input type="hidden" name="action" value="create_visit">
       <input type="hidden" name="patient_id" value="<?= (int)$patientId ?>">
 
-      <div class="col-12">
+      <section class="ams-exam-panel col-6"><h3>Detail Pemeriksaan</h3><div class="grid"><div class="col-12">
         <div class="label">Anamnesa</div>
         <textarea class="input" name="anamnesis"></textarea>
       </div>
@@ -365,10 +366,7 @@ require __DIR__ . '/app/views/partials/header.php';
         <div class="label">Pemeriksaan Fisik</div>
         <textarea class="input" name="physical_exam"><?= e($physicalDefaultTemplate) ?></textarea>
       </div>
-      <div class="col-12">
-        <div class="label">Laporan USG</div>
-        <textarea class="input" name="usg_report"></textarea>
-      </div>
+
       <div class="col-12">
         <div class="label">Diagnosa Akhir</div>
         <textarea class="input" name="diagnosis" rows="3"></textarea>
@@ -386,21 +384,25 @@ require __DIR__ . '/app/views/partials/header.php';
         <textarea class="input" name="therapy">Lanjutkan terapi dari dokter sebelumnya</textarea>
       </div>
 
-      <div class="col-12">
+      </div></section>
+<section class="ams-exam-panel col-6"><h3>Hasil USG / Gambar Pemeriksaan</h3><div class="grid"><div class="col-12">
         <div class="h1" style="font-size:16px;margin-top:4px">Foto USG</div>
         <div class="muted">Upload foto hasil USG (JPG/PNG). Akan ikut tercetak pada "Print Hasil".</div>
 
         <div class="usg-upload-row" style="margin-top:10px">
           <input id="usg_images_create" class="file-hidden" type="file" name="usg_images[]" accept=".jpg,.jpeg,.png" multiple>
-          <label class="btn secondary" for="usg_images_create">Pilih Foto</label>
+          <label class="btn secondary" for="usg_images_create">+ Upload Gambar</label>
 
-          <input class="input" name="usg_caption[]" placeholder="Caption (opsional, mis: Abdomen, Ginjal kanan)" style="min-width:320px;flex:1">
+          <input class="input" name="usg_caption[]" placeholder="Caption (opsional, mis: Abdomen, Ginjal kanan)" style="min-width:0;flex:1">
         </div>
 
         <div id="usgPreviewCreate" class="usg-preview" style="display:none"></div>
       </div>
-
-      <div class="col-12" style="display:flex;justify-content:flex-end;gap:10px">
+<div class="col-12">
+        <div class="label">Ekspertise / Kesimpulan USG</div>
+        <textarea class="input" name="usg_report"></textarea>
+      </div></div></section>
+<div class="col-12" style="display:flex;justify-content:flex-end;gap:10px">
         <button class="btn" type="submit" name="save_mode" value="save">Simpan Kunjungan</button>
         <button class="btn secondary" type="submit" name="save_mode" value="pdf">Simpan &amp; PDF</button>
       </div>
@@ -424,6 +426,7 @@ require __DIR__ . '/app/views/partials/header.php';
               <a class="btn small" href="<?= e(url('/print_visit.php?id='.(int)$v['id'])) ?>" target="_blank">Print Hasil</a>
               <a class="btn small secondary" href="<?= e(url('/prescriptions.php?visit_id='.(int)$v['id'])) ?>">Resep</a>
               <a class="btn small secondary" href="<?= e(url('/referrals.php?visit_id='.(int)$v['id'])) ?>">Rujukan</a>
+                <a class="btn small secondary" href="<?= e(url('/health_certificates.php?visit_id='.(int)$v['id'])) ?>">Surat Sehat</a>
               <a class="btn small secondary" href="<?= e(url('/sick_letters.php?visit_id='.(int)$v['id'])) ?>">Surat Sakit</a>
               <a class="btn small secondary" href="<?= e(url('/consents.php?visit_id='.(int)$v['id'])) ?>">Informed Consent</a>
             </td>

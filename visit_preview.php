@@ -4,6 +4,7 @@ require_once __DIR__ . '/app/bootstrap.php';
 require_once __DIR__ . '/app/auth.php';
 auth_require_role(['admin','dokter','perawat']);
 header('Cache-Control: private, no-store');
+define('AMS_VISIT_PREVIEW',true);
 ob_start();
 require __DIR__ . '/print_visit.php';
 $html = ob_get_clean();

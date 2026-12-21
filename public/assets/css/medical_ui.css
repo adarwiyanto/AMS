@@ -1,0 +1,35 @@
+/* AMS practice UI — blue theme from approved medical dashboard mockups. */
+:root{--bg:#edf4fc;--surface:#fff;--surface-soft:#eef5fd;--text:#102948;--muted:#526b8a;--line:#cdddf0;--accent:#0079e7;--accent-soft:#deefff;--sidebar-width:258px;--shadow:0 3px 14px rgba(0,57,117,.06)}
+body{background:var(--bg);color:var(--text)}
+.sidebar{background:linear-gradient(150deg,#092c56,#063269 78%,#092e59);box-shadow:3px 0 14px #06457a20}
+.side-brand{padding:20px 16px;border-bottom-color:#ffffff26}
+.side-nav a{color:#e9f5ff;border-radius:9px}.side-nav a:hover,.side-nav a.active{background:#0085eb;color:#fff}
+.side-nav .nav-sub a{font-size:13px;line-height:1.25;padding:9px 12px 9px 24px}
+.topbar{border-bottom:1px solid #cfdef0;background:#fff}
+.topbar-title{color:#102e57}
+.container{padding:22px 24px;max-width:none}
+.card{border:1px solid #cddff2;border-radius:13px;box-shadow:0 3px 13px #1d5d9510}
+.h1{color:#102c56}
+.btn{background:linear-gradient(180deg,#008ffa,#006dd6);border-radius:8px}
+.btn.secondary{background:#fff;color:#0758b5;border-color:#aec9e9}
+.btn.danger{background:#c82c34}
+.input,select,textarea{border-color:#bfd1e8;border-radius:7px;background:#fff;font-size:14px}
+.label{color:#254366;font-weight:700}
+.table th{background:#e6effb;color:#213d62}
+.doc-page-heading{margin:0 0 20px}.doc-page-heading h1{font-size:27px;line-height:1.2;margin:0 0 6px;color:#092e58}.doc-page-heading p{margin:0;color:#536f8d}
+.doc-history-item{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px;border-bottom:1px solid #dce8f5}.doc-history-item:hover{background:#e7f4ff}.doc-history-item .muted{font-size:12px}
+.ams-exam-panel{min-width:0;padding:12px;border:1px solid #d9e5f4;border-radius:10px;background:#f8fbff}.ams-exam-panel h3{background:#dfedfc;color:#123667;border-radius:7px;padding:10px;margin:0 0 12px;font-size:15px}
+.ams-exam-panel textarea[name="usg_report"]{min-height:240px}
+.ams-exam-panel .usg-upload-row{padding:12px;border:2px dashed #83b8f4;border-radius:9px;background:#eaf5ff;align-items:center}
+.ams-exam-panel .usg-thumb{border:1px solid #c5d8ee;background:#fff}
+.ams-exam-panel .usg-preview{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+.ams-welcome{border-radius:14px;background:linear-gradient(110deg,#fff 5%,#e3f1ff 65%,#add6ff);padding:23px 26px}
+.ams-welcome h1{color:#0b305d}
+.ams-dashboard-section{display:grid;grid-template-columns:minmax(0,2fr) minmax(250px,1fr);gap:16px;margin-top:18px}
+.ams-dashboard-section .card{margin:0}.ams-quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ams-quick-actions .btn{justify-content:flex-start;text-align:left;min-height:48px}
+.ams-quick-actions .btn:hover{background:#e8f4ff}
+@media(max-width:1100px){.container{padding:20px 15px}.ams-dashboard-section{grid-template-columns:1fr}}
+@media(max-width:650px){.container{padding:12px}.ams-exam-panel{grid-column:span 12!important}.ams-quick-actions{grid-template-columns:1fr}.doc-page-heading h1{font-size:23px}.card{padding:12px}.card:has(>table.table){overflow-x:auto}.usg-upload-row{flex-direction:column;align-items:stretch}.usg-upload-row input{width:100%}}
+.rx-items{display:grid;gap:8px;margin:8px 0 12px}.rx-item{display:grid;grid-template-columns:1.4fr 1fr 1.4fr 1fr auto;gap:8px;align-items:end;border:1px solid #d5e5f6;border-radius:9px;padding:10px;background:#f5faff}.rx-item label{font-size:12px;color:#254366;font-weight:700}.rx-item input{display:block;margin-top:4px}.rx-item [data-rx-remove]{height:39px;color:#be222c}
+@media(max-width:800px){.rx-item{grid-template-columns:1fr 1fr}.rx-item [data-rx-remove]{justify-self:end}}

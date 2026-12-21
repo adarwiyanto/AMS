@@ -4,6 +4,8 @@ return [
 
   // base URL path, contoh: /AMS atau /praktek_mandiri (tanpa trailing slash)
   'base_path' => '/AMS',
+  // public_origin dapat diatur via menu Kop Surat & Theme atau AMS_PUBLIC_ORIGIN.
+  // 'public_origin' => 'https://domain-praktik.example',
 
   'db' => [
     'host' => '127.0.0.1',
