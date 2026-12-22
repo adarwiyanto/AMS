@@ -2,7 +2,7 @@
 require_once __DIR__.'/app/bootstrap.php';
 require_once __DIR__.'/app/medical_documents.php';
 med_no_cache();
-header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; font-src 'self'; frame-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 med_require_ready();
 $t=(string)($_GET['t']??'');
 $row=null;
@@ -39,14 +39,16 @@ $status=$row?med_status($row):'missing';
 <?php if($status==='valid'):?>
 <dialog id="softcopyDialog" class="verify-dialog">
   <div class="verify-dialog-header"><h2>Soft Copy Dokumen</h2><button id="closeSoftcopy" aria-label="Tutup" type="button">×</button></div>
-  <form method="post" action="<?= e(url('/document_softcopy.php')) ?>" target="softcopyFrame" id="softcopyForm">
+  <form method="post" action="<?= e(url('/document_softcopy.php')) ?>" id="softcopyForm">
     <input type="hidden" name="token" value="<?= e($t) ?>">
     <label for="accessCode">Kode akses pada dokumen</label>
     <div class="verify-access-row"><input id="accessCode" name="code" placeholder="16 karakter" required maxlength="16" pattern="[0-9a-fA-F]{16}" autocomplete="off" autocapitalize="characters"><button class="verify-primary" type="submit">Buka PDF</button></div>
-    <button class="verify-secondary" type="submit" name="download" value="1" formtarget="_blank">Unduh / buka di tab baru</button>
+    <button class="verify-secondary" type="submit" name="download" value="1" formtarget="_blank">Unduh PDF</button>
+    <button class="verify-secondary" type="submit" name="print_job" value="1" formtarget="_blank">Cetak (Print Agent)</button>
+    <p class="verify-print-note">Cetak di Windows: buka file .amsprint dengan AMS Print Agent, pilih printer dan konfirmasi. Di perangkat lain, unduh PDF.</p>
   </form>
-  <iframe name="softcopyFrame" id="softcopyFrame" title="Dokumen PDF asli"></iframe>
+  <div class="ams-pdf-viewer" id="softcopyViewer"></div>
 </dialog>
-<script src="<?= e(url('/public/assets/js/medical_verify.js')) ?>"></script>
+<script type="module" src="<?= e(url('/public/assets/js/medical_verify.js')) ?>"></script>
 <?php endif;?>
 </body></html>

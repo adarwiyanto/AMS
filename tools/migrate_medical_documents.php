@@ -14,7 +14,7 @@ function migration_backup(): string {
   $escape=static function($v){return '"'.str_replace(["\\","\"","\n","\r"],["\\\\","\\\"","\\n","\\r"],(string)$v).'"';};
   $ini="[client]\n";
   foreach(['host','port','user','password'] as $key){$value=$key==='password'?$cfg['pass']:$cfg[$key];$ini.=$key.'='.$escape($value)."\n";}
-  $path=$dir.DIRECTORY_SEPARATOR.'ams-pre-005-'.date('Ymd-His').'-'.bin2hex(random_bytes(4)).'.sql';
+  $path=$dir.DIRECTORY_SEPARATOR.'ams-pre-medical-'.date('Ymd-His').'-'.bin2hex(random_bytes(4)).'.sql';
   try{
     if(file_put_contents($secret,$ini)===false)throw new RuntimeException('Gagal menulis konfigurasi backup.');
     $out=fopen($path,'x+b');if(!$out)throw new RuntimeException('Tidak dapat membuat file backup.');
@@ -30,26 +30,33 @@ function migration_backup(): string {
   }finally{@unlink($secret);}
 }
 try {
-  $pdo=db();$version='005_medical_documents';
+  $pdo=db();
   $lock='ams_migrate_'.substr(hash('sha256',(string)config()['db']['name']),0,40);
   $st=$pdo->prepare('SELECT GET_LOCK(?, 30)');$st->execute([$lock]);
   if ((int)$st->fetchColumn()!==1) throw new RuntimeException('Migration lock unavailable.');
   try {
-    $exists=$pdo->query("SHOW TABLES LIKE 'ams_schema_migrations'")->fetchColumn();
-    if ($exists) {
-      $st=$pdo->prepare('SELECT 1 FROM ams_schema_migrations WHERE version=?');$st->execute([$version]);
-      if ($st->fetchColumn()) { echo "Migration already applied.\n"; exit(0); }
+    $backup=null;
+    foreach(['005_medical_documents','006_medical_pdf_v2'] as $version){
+      $exists=$pdo->query("SHOW TABLES LIKE 'ams_schema_migrations'")->fetchColumn();
+      if($exists){
+        $st=$pdo->prepare('SELECT 1 FROM ams_schema_migrations WHERE version=?');$st->execute([$version]);
+        if($st->fetchColumn()){echo "$version already applied.\n";continue;}
+      }
+      if($backup===null){$backup=migration_backup();echo "Backup created successfully.\n";}
+      $sql=file_get_contents(__DIR__.'/../migrations/'.$version.'.sql');
+      foreach(explode(';',$sql) as $statement)if(trim($statement)!=='')$pdo->exec($statement);
+      if($version==='005_medical_documents'){
+        foreach(['medical_documents','health_certificates','medical_document_sequences','medical_document_access','other_medical_letters'] as $table)$pdo->query('SELECT 1 FROM '.$table.' LIMIT 0');
+        $pdo->query('SELECT document_type,source_id,revision,token_hash,verification_url,access_hash,pdf_sha256,pdf_bytes,print_pdf_sha256,print_pdf_bytes,status,expires_at,revoked_reason,replaced_by FROM medical_documents LIMIT 0');
+        $pdo->query('SELECT document_id,client_hash,window_start,attempts FROM medical_document_access LIMIT 0');
+        $pdo->prepare('INSERT INTO ams_schema_migrations(version,applied_at) VALUES (?,NOW())')->execute([$version]);
+      }else{
+        $pdo->query('SELECT health_certificate_id,blood_pressure,pulse,respiratory_rate,temperature_c,height_cm,weight_kg,bmi,visual_od,visual_os,color_vision FROM health_certificate_measurements LIMIT 0');
+        $pdo->query('SELECT document_id,engine_version FROM medical_document_layout_versions LIMIT 0');
+        $st=$pdo->prepare('SELECT 1 FROM ams_schema_migrations WHERE version=?');$st->execute([$version]);
+        if(!$st->fetchColumn())throw new RuntimeException('Migration marker 006 missing.');
+      }
+      echo "Migration applied: $version\n";
     }
-    $backup=migration_backup();
-    echo "Backup created successfully.\n";
-    $sql=file_get_contents(__DIR__.'/../migrations/005_medical_documents.sql');
-    foreach (explode(';',$sql) as $statement) if (trim($statement)!=='') $pdo->exec($statement);
-    foreach (['medical_documents','health_certificates','medical_document_sequences','medical_document_access','other_medical_letters'] as $table) {
-      $pdo->query('SELECT 1 FROM '.$table.' LIMIT 0');
-    }
-    $pdo->query('SELECT document_type,source_id,revision,token_hash,verification_url,access_hash,pdf_sha256,pdf_bytes,print_pdf_sha256,print_pdf_bytes,status,expires_at,revoked_reason,replaced_by FROM medical_documents LIMIT 0');
-    $pdo->query('SELECT document_id,client_hash,window_start,attempts FROM medical_document_access LIMIT 0');
-    $pdo->prepare('INSERT INTO ams_schema_migrations(version,applied_at) VALUES (?,NOW())')->execute([$version]);
-    echo "Migration applied: $version\n";
   } finally { $st=$pdo->prepare('SELECT RELEASE_LOCK(?)');$st->execute([$lock]); }
 } catch(Throwable $e) { fwrite(STDERR,"Migration failed. Deployment must stop: ".$e->getMessage()."\n"); exit(1); }

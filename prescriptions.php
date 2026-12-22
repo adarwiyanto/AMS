@@ -188,7 +188,7 @@ require __DIR__ . '/app/views/partials/header.php';
   </aside>
   <section class="card ams-rx-paper">
     <div class="doc-toolbar"><strong>Preview Resep A5</strong><?php if($rxSelected):?><a class="btn small" href="<?= e(url('/document.php?type=rx&id='.$rxSelected['id'])) ?>">Kelola / Cetak</a><?php endif;?></div>
-    <?php if($rxPreview):?><iframe class="doc-preview-frame" src="<?= e(url($rxPreview)) ?>" title="Preview resep A5"></iframe><?php else:?><div class="rx-paper-empty"><div><strong>148 × 210 mm (A5)</strong><p>Resep akan ditampilkan setelah disimpan.</p></div></div><?php endif;?>
+    <?php if($rxPreview):?><div class="ams-pdf-viewer" data-pdf-url="<?= e(url($rxPreview)) ?>"><p>Memuat resep A5…</p></div><script type="module" src="<?= e(url('/public/assets/js/medical_pdf_viewer.js')) ?>"></script><?php else:?><div class="rx-paper-empty"><div><strong>148 × 210 mm (A5)</strong><p>Resep akan ditampilkan setelah disimpan.</p></div></div><?php endif;?>
   </section>
   <div class="card ams-rx-compose">
     <div class="h1" style="font-size:16px">Buat Resep</div>

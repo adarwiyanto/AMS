@@ -1,0 +1,4 @@
+pypdfium2==5.13.0
+Pillow==12.0.0
+pywin32==311
+pyinstaller==6.16.0
