@@ -132,6 +132,7 @@ if (is_post()) {
   }
 
   flash_set('ok','Kunjungan diperbarui.');
+  if (($_POST['save_mode'] ?? '') === 'documents' && med_ready()) redirect('/visit_documents.php?visit_id='.$id);
   if (($_POST['save_mode'] ?? '') === 'pdf') {
     if(med_ready()){
       $currentDoc=med_latest('visit',$id);
@@ -159,7 +160,9 @@ require __DIR__ . '/app/views/partials/header.php';
   <div class="h1">Edit Pemeriksaan Pasien</div>
   <div class="muted">No: <?= e($v['visit_no']) ?> | Pasien: <?= e($v['mrn'].' - '.$v['full_name']) ?></div>
   <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+    <?php if(med_ready()):?><a class="btn small" href="<?= e(url('/visit_documents.php?visit_id='.(int)$id)) ?>">Buat / Kelola Dokumen</a><?php endif;?>
     <a class="btn small secondary" href="<?= e(url('/sick_letters.php?visit_id='.(int)$id)) ?>">Surat Sakit</a>
+    <?php if(med_workflow_ready()):?><a class="btn small secondary" href="<?= e(url('/color_vision_certificates.php?visit_id='.(int)$id)) ?>">Surat Buta Warna</a><?php endif;?>
     <a class="btn small secondary" href="<?= e(url('/consents.php?visit_id='.(int)$id)) ?>">Informed Consent</a>
     <a class="btn small secondary" href="<?= e(url('/health_certificates.php?visit_id='.(int)$id)) ?>">Surat Sehat</a>
     <a class="btn small secondary" href="<?= e(url('/prescriptions.php?visit_id='.(int)$id)) ?>">Resep</a>
@@ -242,6 +245,7 @@ require __DIR__ . '/app/views/partials/header.php';
       <a class="btn secondary" href="<?= e(url('/visits.php?patient_id='.(int)$v['patient_id'])) ?>">Kembali</a>
       <button class="btn" type="submit" name="save_mode" value="save">Simpan</button>
       <button class="btn secondary" type="submit" name="save_mode" value="pdf">Simpan &amp; PDF</button>
+      <?php if(med_ready()):?><button class="btn" type="submit" name="save_mode" value="documents">Simpan &amp; Buat Dokumen</button><?php endif;?>
     </div>
   </form>
 </div>

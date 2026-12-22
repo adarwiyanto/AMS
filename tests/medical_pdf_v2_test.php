@@ -9,9 +9,11 @@ try{health_measurements_parse(['weight_kg'=>'x']);throw new LogicException('Bad 
 $s=['id'=>1,'full_name'=>'Pasien Contoh','mrn'=>'RM000123','dob'=>'1990-05-10','gender'=>'L','address'=>'Jl. Melati No. 12, Tanjung Pandan','occupation'=>'Karyawan','exam_date'=>'2026-12-22','purpose'=>'Administrasi pekerjaan','findings'=>'Hasil pemeriksaan lainnya sesuai temuan dokter.','conclusion'=>'Dalam keadaan sehat berdasarkan pemeriksaan.','expires_at'=>'2027-03-22','measurements'=>$m,'start_date'=>'2026-12-22','end_date'=>'2026-12-24','diagnosis'=>'Diagnosis contoh','notes'=>'Catatan contoh','content'=>"R/ Obat contoh\nS. 1 x 1 sesuai instruksi dokter", 'referred_to_doctor'=>'Dokter tujuan','referred_to_specialty'=>'Poli tujuan','destination'=>'Fasilitas contoh','procedure_name'=>'Tindakan contoh','signer_name'=>'Pasien Contoh','signer_relation'=>'Pasien'];
 $d=['full_name'=>'dr. Dokter Contoh, Sp.Rad(K)','sip'=>'SIP-TEST'];
 $settings=['clinic_name'=>'Praktik Dokter Contoh','clinic_address'=>'Jl. Sudirman No. 10, Tanjung Pandan, Belitung'];
-$url='https://practice.example/verify.php?t='.str_repeat('ab',24);$code='ABCDEF0123456789';
-foreach(['health','sick','rx','referral','lab','radiology','other','consent'] as $type){
+$url='https://practice.example/verify.php?t='.str_repeat('ab',24);$code='083729';
+$s['color_vision']='Normal';
+foreach(['health','color_vision','sick','rx','referral','lab','radiology','other','consent'] as $type){
   $b=med_pdf($type,$s,$d,$settings,'TEST/2026/0001','2026-12-22 10:00:00',$type==='consent'?null:$url,$code);
+  if($type!=='consent')check(str_contains($b,'(083729) Tj'),'six digit code with leading zero visible');
   check(str_starts_with($b,'%PDF-1.4'),$type.' valid header');
   check(str_contains($b,'/Count 1 >>'),$type.' fixture single page');
   check(str_contains($b,$type==='rx'?'/MediaBox [0 0 419.53 595.28]':'/MediaBox [0 0 595.28 841.89]'),$type.' exact size');

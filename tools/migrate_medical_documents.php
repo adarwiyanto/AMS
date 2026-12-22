@@ -36,7 +36,7 @@ try {
   if ((int)$st->fetchColumn()!==1) throw new RuntimeException('Migration lock unavailable.');
   try {
     $backup=null;
-    foreach(['005_medical_documents','006_medical_pdf_v2'] as $version){
+    foreach(['005_medical_documents','006_medical_pdf_v2','007_medical_workflow_print'] as $version){
       $exists=$pdo->query("SHOW TABLES LIKE 'ams_schema_migrations'")->fetchColumn();
       if($exists){
         $st=$pdo->prepare('SELECT 1 FROM ams_schema_migrations WHERE version=?');$st->execute([$version]);
@@ -50,11 +50,17 @@ try {
         $pdo->query('SELECT document_type,source_id,revision,token_hash,verification_url,access_hash,pdf_sha256,pdf_bytes,print_pdf_sha256,print_pdf_bytes,status,expires_at,revoked_reason,replaced_by FROM medical_documents LIMIT 0');
         $pdo->query('SELECT document_id,client_hash,window_start,attempts FROM medical_document_access LIMIT 0');
         $pdo->prepare('INSERT INTO ams_schema_migrations(version,applied_at) VALUES (?,NOW())')->execute([$version]);
-      }else{
+      }elseif($version==='006_medical_pdf_v2'){
         $pdo->query('SELECT health_certificate_id,blood_pressure,pulse,respiratory_rate,temperature_c,height_cm,weight_kg,bmi,visual_od,visual_os,color_vision FROM health_certificate_measurements LIMIT 0');
         $pdo->query('SELECT document_id,engine_version FROM medical_document_layout_versions LIMIT 0');
         $st=$pdo->prepare('SELECT 1 FROM ams_schema_migrations WHERE version=?');$st->execute([$version]);
         if(!$st->fetchColumn())throw new RuntimeException('Migration marker 006 missing.');
+      }else{
+        $pdo->query('SELECT code_hash FROM medical_document_short_codes LIMIT 0');
+        $pdo->query('SELECT ticket_hash,document_id,expires_epoch FROM medical_print_tickets LIMIT 0');
+        $pdo->query('SELECT id,visit_id,patient_id,doctor_id,certificate_no,exam_date,purpose,color_vision,conclusion,created_at FROM color_vision_certificates LIMIT 0');
+        $st=$pdo->prepare('SELECT 1 FROM ams_schema_migrations WHERE version=?');$st->execute([$version]);
+        if(!$st->fetchColumn())throw new RuntimeException('Migration marker 007 missing.');
       }
       echo "Migration applied: $version\n";
     }

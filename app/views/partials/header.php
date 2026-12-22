@@ -45,7 +45,7 @@ $is_dashboard = basename($_SERVER['SCRIPT_NAME'] ?? '') === 'index.php' && !str_
     <nav class="side-nav">
       <a href="<?= e(url('/index.php')) ?>" class="<?= $is_dashboard ? 'active' : '' ?>"><span class="ams-nav-icon" aria-hidden="true">⌂</span>Dashboard</a>
       <a class="<?= $nav_active(['patients.php','patient_detail.php','patient_edit.php']) ?>" href="<?= e(url('/patients.php')) ?>"><span class="ams-nav-icon" aria-hidden="true">♟</span>Pasien</a>
-      <a class="<?= $nav_active(['visits.php','visit_edit.php']) ?>" href="<?= e(url('/visits.php')) ?>"><span class="ams-nav-icon" aria-hidden="true">▣</span>Pemeriksaan Pasien</a>
+      <a class="<?= $nav_active(['visits.php','visit_edit.php','visit_documents.php','color_vision_certificates.php']) ?>" href="<?= e(url('/visits.php')) ?>"><span class="ams-nav-icon" aria-hidden="true">▣</span>Pemeriksaan Pasien</a>
       <a href="<?= e(url('/pacs/index.php')) ?>" target="_blank" rel="noopener noreferrer"><span class="ams-nav-icon" aria-hidden="true">▧</span>PACS</a>
       <a class="<?= $nav_active(['prescriptions.php']) ?>" href="<?= e(url('/prescriptions.php')) ?>"><span class="ams-nav-icon" aria-hidden="true">✎</span>Resep Obat</a>
       <div class="nav-group" data-nav-group="documents">

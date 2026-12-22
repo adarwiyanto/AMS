@@ -20,6 +20,10 @@ $st->execute([$id]);check($st->fetch()['status']==='replaced','previous version 
 med_revoke($new,'test',$u);$st->execute([$new]);check($st->fetch()['status']==='revoked','revoked status');
 check(med_status(['status'=>'valid','expires_at'=>'2000-01-01'])==='expired','expiry');
 check(med_v2_ready(),'V2 schema marker');
+check(med_workflow_ready(),'007 workflow migration marker');
+check(med_valid_access_code('000042')&&med_valid_access_code('ABCDEF0123456789')&&!med_valid_access_code('12345')&&!med_valid_access_code('ABC123'),'new and legacy code format validation');
+check((int)$pdo->query('SELECT COUNT(*) FROM medical_document_short_codes')->fetchColumn()===2,'unique reservations for initial document and revision');
+
 $pdo->prepare("INSERT INTO health_certificates(visit_id,patient_id,doctor_id,certificate_no,exam_date,purpose,occupation,findings,conclusion,created_at) VALUES(?,?,?,'HEALTH-TEST',CURDATE(),'Uji','Karyawan','','Kesimpulan dokter',NOW())")->execute([$vid,$pid,$uid]);
 $hid=(int)$pdo->lastInsertId();
 health_measurements_save($hid,health_measurements_parse(['height_cm'=>'170','weight_kg'=>'87.8','color_vision'=>'Normal']));
@@ -27,6 +31,50 @@ $h=med_source('health',$hid);check((float)$h['measurements']['bmi']===30.4,'Heal
 $hd=med_issue('health',$hid,$u);
 $st->execute([$hd]);$healthSnapshot=$st->fetch();
 check(str_contains($healthSnapshot['pdf_bytes'],'/Count 1 >>'),'Issued health PDF single page');
+$access=$pdo->prepare('SELECT access_hash,verification_url FROM medical_documents WHERE id=?');
+$access->execute([$hd]);$auth=$access->fetch();
+parse_str(parse_url($auth['verification_url'],PHP_URL_QUERY),$query);$token=$query['t'];
+preg_match_all('/\(([0-9]{6})\) Tj/',$healthSnapshot['pdf_bytes'],$matches);
+$codes=array_values(array_filter($matches[1],fn($c)=>hash_equals($auth['access_hash'],hash('sha256',$c))));
+check(count($codes)===1,'six-digit code actually embedded in issued PDF');
+$code=$codes[0];$_SERVER['REMOTE_ADDR']='192.0.2.42';
+check(med_access_document($token,$code)[0]===200,'six-digit softcopy authorization');
+$ticket=med_create_print_ticket($hd);
+$job=med_redeem_print_ticket($ticket);
+check($job&&$job['pdf_sha256']===$healthSnapshot['pdf_sha256'],'print ticket returns exact final PDF');
+check(med_redeem_print_ticket($ticket)===null,'print ticket cannot be replayed');
+$expired=med_create_print_ticket($hd);
+$pdo->prepare('UPDATE medical_print_tickets SET expires_epoch=? WHERE ticket_hash=?')->execute([time()-1,hash('sha256',$expired)]);
+check(med_redeem_print_ticket($expired)===null,'expired ticket rejected');
+$wrong=$code==='000000'?'111111':'000000';
+for($i=0;$i<5;$i++)check(med_access_document($token,$wrong)[0]===403,'incorrect code rejected');
+check(med_access_document($token,$code)[0]===429,'per-client attempt limit');
+$_SERVER['REMOTE_ADDR']='192.0.2.43';
+check(med_access_document($token,$code)[0]===200,'valid code works from another client below global cap');
+// Verify existing printed legacy codes remain usable, then restore fixture hash.
+$pdo->prepare('UPDATE medical_documents SET access_hash=? WHERE id=?')->execute([hash('sha256','ABCDEF0123456789'),$hd]);
+check(med_access_document($token,'abcdef0123456789')[0]===200,'legacy softcopy code still accepted');
+$pdo->prepare('UPDATE medical_documents SET access_hash=? WHERE id=?')->execute([$auth['access_hash'],$hd]);
+// Synthetic color vision certificate backed by the same examination.
+$pdo->prepare("INSERT INTO color_vision_certificates(visit_id,patient_id,doctor_id,certificate_no,exam_date,purpose,color_vision,conclusion,created_at) VALUES(?,?,?,'SKBW-TEST',CURDATE(),'Uji','Normal','Kesimpulan dokter',NOW())")->execute([$vid,$pid,$uid]);
+$cv=(int)$pdo->lastInsertId();$cd=med_issue('color_vision',$cv,$u);
+$st->execute([$cd]);$color=$st->fetch();
+check(str_contains($color['pdf_bytes'],'SURAT KETERANGAN BUTA WARNA'),'separate color vision document');
+$revokedTicket=med_create_print_ticket($cd);med_revoke($cd,'uji',$u);
+check(med_redeem_print_ticket($revokedTicket)===null,'revoked document cannot be fetched by outstanding ticket');
+// WIB midnight boundaries in server storage timezone. No old records deleted.
+$oldTz=date_default_timezone_get();date_default_timezone_set('UTC');
+$at=new DateTimeImmutable('2026-12-22 00:00:00+07:00');
+check(med_today_bounds($at)===['2026-12-21 17:00:00','2026-12-22 17:00:00'],'WIB today converted to UTC storage');
+$updateDate=$pdo->prepare('UPDATE medical_documents SET issued_at=? WHERE id=?');
+$updateDate->execute(['2026-12-21 16:59:59',$id]);
+$updateDate->execute(['2026-12-21 17:00:00',$new]);
+$updateDate->execute(['2026-12-22 16:59:59',$hd]);
+$updateDate->execute(['2026-12-22 17:00:00',$cd]);
+$todayIds=array_map(fn($r)=>(int)$r['id'],med_today_documents($at));
+check(in_array($new,$todayIds,true)&&in_array($hd,$todayIds,true)&&!in_array($id,$todayIds,true)&&!in_array($cd,$todayIds,true),'dashboard includes only the WIB day');
+date_default_timezone_set($oldTz);
+
 $version=$pdo->prepare('SELECT engine_version FROM medical_document_layout_versions WHERE document_id=?');$version->execute([$hd]);
 check((int)$version->fetchColumn()===2,'V2 layout version stored');
 health_measurements_save($hid,health_measurements_parse(['height_cm'=>'170','weight_kg'=>'90','color_vision'=>'Parsial']));

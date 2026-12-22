@@ -79,7 +79,7 @@ function med_pdf_letter(AMSContinuousPDF $pdf,string $type,array $s): void {
   med_pdf_section($pdf,'Keterangan',$s['notes']??'');
 }
 function med_pdf_v2(string $type,array $s,array $doctor,array $settings,string $number,string $issued,?string $verify,?string $code,bool $printA4=false): string {
-  $onePage=in_array($type,['health','sick'],true);
+  $onePage=in_array($type,['health','sick','color_vision'],true);
   $pdf=new AMSContinuousPDF($type==='rx'?'a5':($type==='visit'&&!$printA4?'continuous':'a4'),$onePage);
   $footerHeight=142;
   $pdf->protectFooter($footerHeight);
@@ -96,6 +96,14 @@ function med_pdf_v2(string $type,array $s,array $doctor,array $settings,string $
   switch($type){
     case 'health':med_pdf_health($pdf,$s);break;
     case 'sick':med_pdf_sick($pdf,$s);break;
+    case 'color_vision':
+      $pdf->block('Yang bertanda tangan di bawah ini menerangkan bahwa:',11);
+      med_pdf_identity($pdf,$s);
+      $pdf->identity('Tanggal pemeriksaan',med_value($s['exam_date']??''));
+      med_pdf_section($pdf,'Hasil pemeriksaan buta warna',$s['color_vision']??'',true);
+      med_pdf_section($pdf,'Kesimpulan dokter',$s['conclusion']??'',true);
+      med_pdf_section($pdf,'Keperluan',$s['purpose']??'',true);
+      break;
     case 'rx':med_pdf_rx($pdf,$s);break;
     case 'referral':med_pdf_referral($pdf,$s);break;
     case 'visit':med_pdf_visit($pdf,$s);break;

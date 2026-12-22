@@ -76,7 +76,7 @@ $title='Surat Keterangan Sehat';require __DIR__.'/app/views/partials/header.php'
       <div class="col-12"><label for="conclusion">Kesimpulan dokter *</label><textarea id="conclusion" class="input" name="conclusion" required placeholder="Tuliskan kesimpulan sesuai hasil pemeriksaan."><?= e((string)($editing['conclusion']??'')) ?></textarea></div>
       <div class="col-6"><label for="expires">Berlaku sampai (opsional)</label><input id="expires" class="input" name="expires_at" value="<?= e((string)($editing['expires_at']??'')) ?>" type="date" min="<?= e(date('Y-m-d')) ?>"></div>
       <div class="col-6"><label>Dokter pemeriksa</label><input class="input" value="<?= e($u['full_name']) ?>" readonly></div>
-      <div class="col-12 doc-toolbar-actions"><a class="btn secondary" href="<?= e(url('/health_certificates.php')) ?>">Ganti Kunjungan</a><button class="btn" type="submit">Simpan &amp; Preview</button></div>
+      <div class="col-12 doc-toolbar-actions"><a class="btn secondary" href="<?= e(url('/visit_documents.php?visit_id='.$visitId)) ?>">Kembali ke Dokumen Pemeriksaan</a><button class="btn" type="submit">Simpan &amp; Preview</button></div>
     </form>
   <?php else:?><p>Dokter / admin yang berwenang dapat membuat dan menerbitkan surat.</p><?php endif;?>
 </section>

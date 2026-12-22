@@ -1,8 +1,10 @@
-"""AMS Print Agent: local file hand-off, no web service or background printing."""
+"""AMS Print Agent: one-time HTTPS handoff, in-memory PDF and local GDI printing."""
 import sys
 from pathlib import Path
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
+import winreg
+from print_protocol import endpoint_for_base, fetch_job, MAX_BYTES
 
 import pypdfium2 as pdfium
 from PIL import ImageWin
@@ -11,7 +13,6 @@ import win32gui
 import win32print
 import win32ui
 
-MAX_BYTES = 100 * 1024 * 1024
 MAX_PAGES = 200
 PAPERS = {"A4": (595.28, 841.89, win32con.DMPAPER_A4),
           "A5": (419.53, 595.28, win32con.DMPAPER_A5)}
@@ -23,6 +24,10 @@ def load_job(path):
         raise ValueError("Pilih file .amsprint yang diunduh dari AMS.")
     with file.open("rb") as src:
         data = src.read(MAX_BYTES + 1)
+    return load_job_bytes(data)
+
+
+def load_job_bytes(data):
     if not data.startswith(b"%PDF-") or len(data) > MAX_BYTES:
         raise ValueError("File cetak bukan PDF atau terlalu besar.")
     doc = pdfium.PdfDocument(data)
@@ -112,10 +117,39 @@ def print_document(doc, paper, printer):
         dc.DeleteDC()
 
 
+REG_SETTINGS = r"Software\AMSPrintAgent"
+REG_PROTOCOL = r"Software\Classes\amsprint"
+
+
+def trusted_endpoint():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_SETTINGS) as key:
+            return winreg.QueryValueEx(key, "TrustedEndpoint")[0]
+    except FileNotFoundError:
+        return ""
+
+
+def register_protocol(base):
+    endpoint = endpoint_for_base(base)
+    # Register for this Windows user only, no administrator access required.
+    # Use a stable, quoted path (the extracted executable, not _MEIPASS).
+    if getattr(sys, "frozen", False):
+        command = f'"{sys.executable}" "%1"'
+    else:
+        command = f'"{sys.executable}" "{Path(__file__).resolve()}" "%1"'
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, REG_PROTOCOL) as key:
+        winreg.SetValueEx(key, "", 0, winreg.REG_SZ, "URL:AMS Print Agent")
+        winreg.SetValueEx(key, "URL Protocol", 0, winreg.REG_SZ, "")
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, REG_PROTOCOL + r"\shell\open\command") as key:
+        winreg.SetValueEx(key, "", 0, winreg.REG_SZ, command)
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, REG_SETTINGS) as key:
+        winreg.SetValueEx(key, "TrustedEndpoint", 0, winreg.REG_SZ, endpoint)
+
+
 def main():
     root = tk.Tk()
     root.title("AMS Print Agent")
-    root.geometry("490x300")
+    root.geometry("520x390")
     root.resizable(False, False)
     frame = ttk.Frame(root, padding=20)
     frame.pack(fill="both", expand=True)
@@ -123,6 +157,44 @@ def main():
     info = tk.StringVar(value="Belum ada dokumen.")
     ttk.Label(frame, textvariable=info, wraplength=430).pack(anchor="w", pady=(12, 8))
     state = {"doc": None, "paper": None}
+    registration = tk.StringVar(value="AMS terdaftar." if trusted_endpoint() else "Belum didaftarkan ke AMS.")
+
+    def register():
+        current = trusted_endpoint().removesuffix("/document_print_job.php")
+        base = simpledialog.askstring("Daftarkan AMS Print Agent",
+                                     "Alamat website AMS (HTTPS, termasuk subfolder):",
+                                     initialvalue=current, parent=root)
+        if not base:
+            return
+        try:
+            register_protocol(base)
+            registration.set("AMS terdaftar.")
+            messagebox.showinfo("Pendaftaran", "Berhasil. Kembali ke website AMS dan tekan Cetak.")
+        except Exception as err:
+            messagebox.showerror("Pendaftaran gagal", str(err))
+
+    ttk.Label(frame, textvariable=registration, wraplength=460).pack(anchor="w")
+    ttk.Button(frame, text="Daftarkan AMS Print Agent", command=register).pack(anchor="w", pady=(3, 6))
+
+    def set_document(doc, paper, label):
+        if state["doc"] is not None:
+            state["doc"].close()
+        state.update(doc=doc, paper=paper)
+        info.set(f"{label}\n{paper} · {len(doc)} halaman")
+
+    def receive(uri):
+        try:
+            root.config(cursor="watch")
+            info.set("Mengambil dokumen dari AMS…")
+            root.update_idletasks()
+            data = fetch_job(uri, trusted_endpoint())
+            doc, paper = load_job_bytes(data)
+            set_document(doc, paper, "Dokumen AMS terverifikasi")
+        except Exception as err:
+            info.set("Dokumen belum tersedia. Buat tiket Cetak baru.")
+            messagebox.showerror("Tidak dapat membuka dokumen", str(err))
+        finally:
+            root.config(cursor="")
 
     def select(path=None):
         path = path or filedialog.askopenfilename(filetypes=[("AMS Print Job", "*.amsprint")])
@@ -130,14 +202,11 @@ def main():
             return
         try:
             doc, paper = load_job(path)
-            if state["doc"] is not None:
-                state["doc"].close()
-            state.update(doc=doc, paper=paper)
-            info.set(f"{Path(path).name}\n{paper} · {len(doc)} halaman")
+            set_document(doc, paper, Path(path).name)
         except Exception as err:
             messagebox.showerror("File tidak dapat dibuka", str(err))
 
-    ttk.Button(frame, text="Pilih file .amsprint", command=select).pack(anchor="w")
+    ttk.Button(frame, text="Buka file cetak lama (opsional)", command=select).pack(anchor="w")
     ttk.Label(frame, text="Printer").pack(anchor="w", pady=(14, 3))
     choices = printers()
     selected = tk.StringVar()
@@ -159,7 +228,10 @@ def main():
         try:
             root.config(cursor="watch");root.update_idletasks()
             print_document(doc, paper, selected.get())
-            messagebox.showinfo("Cetak", "Dokumen dikirim ke antrean printer. Periksa hasil fisik.")
+            doc.close()
+            state.update(doc=None, paper=None)
+            info.set("Dokumen dikirim ke antrean printer.")
+            messagebox.showinfo("Cetak", "Dokumen dikirim ke antrean printer. Periksa hasil fisik. Buat tiket baru jika perlu mencetak ulang.")
         except Exception as err:
             messagebox.showerror("Cetak gagal", str(err))
         finally:
@@ -167,7 +239,10 @@ def main():
 
     ttk.Button(frame, text="Cetak", command=run_print).pack(anchor="e", pady=15)
     if len(sys.argv) == 2:
-        root.after(0, lambda: select(sys.argv[1]))
+        if sys.argv[1].startswith("amsprint:"):
+            root.after(0, lambda: receive(sys.argv[1]))
+        else:
+            root.after(0, lambda: select(sys.argv[1]))
     root.mainloop()
     if state["doc"] is not None:
         state["doc"].close()

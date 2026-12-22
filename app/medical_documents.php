@@ -5,9 +5,10 @@ require_once __DIR__.'/medical_qr.php';
 require_once __DIR__.'/medical_pdf_v2.php';
 require_once __DIR__.'/health_measurements.php';
 require_once __DIR__.'/controllers/common.php';
+require_once __DIR__.'/medical_workflow.php';
 
 function med_types(): array {
-  return ['rx'=>'Resep Obat','referral'=>'Surat Rujukan','health'=>'Surat Keterangan Sehat','sick'=>'Surat Keterangan Sakit','visit'=>'Hasil Pemeriksaan','consent'=>'Persetujuan Tindakan','lab'=>'Pengantar Laboratorium','radiology'=>'Pengantar Radiologi','other'=>'Surat Keterangan Lainnya'];
+  return ['rx'=>'Resep Obat','referral'=>'Surat Rujukan','health'=>'Surat Keterangan Sehat','color_vision'=>'Surat Keterangan Buta Warna','sick'=>'Surat Keterangan Sakit','visit'=>'Hasil Pemeriksaan','consent'=>'Persetujuan Tindakan','lab'=>'Pengantar Laboratorium','radiology'=>'Pengantar Radiologi','other'=>'Surat Keterangan Lainnya'];
 }
 function med_ready(): bool {
   try {
@@ -31,13 +32,14 @@ function med_source(string $type,int $id,bool $lock=false): ?array {
     'referral'=>['referrals','s.referral_no','LEFT JOIN visits v ON v.id=s.visit_id JOIN patients p ON p.id=s.patient_id','s.patient_id'],
     'sick'=>['sick_letters','s.letter_no','JOIN visits v ON v.id=s.visit_id JOIN patients p ON p.id=s.patient_id','s.patient_id'],
     'health'=>['health_certificates','s.certificate_no','JOIN visits v ON v.id=s.visit_id JOIN patients p ON p.id=s.patient_id','s.patient_id'],
+    'color_vision'=>['color_vision_certificates','s.certificate_no','JOIN visits v ON v.id=s.visit_id JOIN patients p ON p.id=s.patient_id','s.patient_id'],
     'consent'=>['consents','s.consent_no','JOIN visits v ON v.id=s.visit_id JOIN patients p ON p.id=s.patient_id','s.patient_id'],
     'lab'=>['other_medical_letters','s.letter_no','JOIN visits v ON v.id=s.visit_id JOIN patients p ON p.id=s.patient_id','s.patient_id'],
     'radiology'=>['other_medical_letters','s.letter_no','JOIN visits v ON v.id=s.visit_id JOIN patients p ON p.id=s.patient_id','s.patient_id'],
     'other'=>['other_medical_letters','s.letter_no','JOIN visits v ON v.id=s.visit_id JOIN patients p ON p.id=s.patient_id','s.patient_id'],
     'visit'=>['visits','s.visit_no','JOIN visits v ON v.id=s.id JOIN patients p ON p.id=s.patient_id','s.patient_id'],
   ];
-  if(!isset($tables[$type])||$id<1)return null;
+  if(!isset($tables[$type])||$id<1||($type==='color_vision'&&!med_workflow_ready()))return null;
   [$table,$number,$joins,$patient]=$tables[$type];
   $st=db()->prepare("SELECT s.*,$number AS source_number,$patient AS source_patient,p.mrn,p.full_name,p.dob,p.gender,p.address,v.visit_no AS linked_visit_no,v.visit_date AS linked_visit_date FROM $table s $joins WHERE s.id=?".(in_array($type,['lab','radiology','other'],true)?" AND s.letter_type=?":"").($lock?' FOR UPDATE':''));
   $st->execute(in_array($type,['lab','radiology','other'],true)?[$id,$type]:[$id]);
@@ -51,18 +53,21 @@ function med_latest(string $type,int $source,bool $lock=false): ?array {
 }
 function med_status(array $d): string {
   if($d['status']!=='valid')return $d['status'];
-  if(!empty($d['expires_at'])&&$d['expires_at']<date('Y-m-d'))return 'expired';
+  if(!empty($d['expires_at'])&&$d['expires_at']<med_wib_date())return 'expired';
   return 'valid';
 }
 function med_status_label(string $status): string {
   return ['valid'=>'Valid','revoked'=>'Dicabut','replaced'=>'Digantikan','expired'=>'Kedaluwarsa'][$status]??'Belum terbit';
 }
-function med_public_url(string $token): string {
+function med_public_origin(): string {
   // Never construct a QR from untrusted Host/X-Forwarded-Host headers.
   $origin=rtrim((string)(config()['public_origin']??(getenv('AMS_PUBLIC_ORIGIN')?:get_settings()['medical_public_origin']??'')),'/');
   if(!preg_match('~^https://[a-zA-Z0-9.-]+(?::[0-9]+)?$~D',$origin))
     throw new RuntimeException('Konfigurasi public_origin HTTPS belum tersedia.');
-  return $origin.url('/verify.php?t='.$token);
+  return $origin;
+}
+function med_public_url(string $token): string {
+  return med_public_origin().url('/verify.php?t='.$token);
 }
 function med_mask(string $name): string {
   $parts=preg_split('/\s+/u',trim($name))?:[];
@@ -105,10 +110,11 @@ function med_issue(string $type,int $sourceId,array $u,int $replaceId=0): int {
     if(!med_v2_ready())throw new RuntimeException('Jalankan migrasi 006_medical_pdf_v2 terlebih dahulu.');
     $revision=$last?(int)$last['revision']+1:1;
     $number=($type==='visit'?'HASIL/':'').$source['source_number'].($revision>1?'-R'.$revision:'');
-    $token=bin2hex(random_bytes(24));$code=strtoupper(bin2hex(random_bytes(8)));
+    if(!med_workflow_ready())throw new RuntimeException('Jalankan migrasi 007_medical_workflow_print terlebih dahulu.');
+    $token=bin2hex(random_bytes(24));$code=med_reserve_short_code($pdo);
     $verify=med_public_url($token);$issued=now_dt();
     $expires=$type==='health'?($source['expires_at']??null):null;
-    if($expires&&$expires<date('Y-m-d'))throw new RuntimeException('Masa berlaku sudah berakhir.');
+    if($expires&&$expires<med_wib_date())throw new RuntimeException('Masa berlaku sudah berakhir.');
     $bytes=med_pdf($type,$source,$doctor,$settings,$number,$issued,$verify,$code);
     $printBytes=$type==='visit'?med_pdf($type,$source,$doctor,$settings,$number,$issued,$verify,$code,true):null;
     $st=$pdo->prepare("INSERT INTO medical_documents(document_type,source_id,document_number,revision,patient_id,patient_label,doctor_name,issued_by,verification_url,token_hash,access_hash,pdf_sha256,pdf_bytes,print_pdf_sha256,print_pdf_bytes,issued_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
@@ -130,10 +136,11 @@ function med_revoke(int $id,string $reason,array $u): void {
     $pdo->commit();
   }catch(Throwable $e){$pdo->rollBack();throw $e;}
 }
-function med_stream(array $row,bool $download=false,bool $printJob=false): void {
+function med_stream(array $row,bool $download=false): void {
   med_no_cache();$bytes=$row['pdf_bytes'];
   if(!is_string($bytes)||!hash_equals($row['pdf_sha256'],hash('sha256',$bytes))){http_response_code(409);exit('Integritas soft copy tidak sesuai.');}
-  header('Content-Type: '.($printJob?'application/octet-stream':'application/pdf'));
-  header('Content-Disposition: '.($download||$printJob?'attachment':'inline').'; filename="'.preg_replace('/[^a-zA-Z0-9_-]/','_',$row['document_number']).($printJob?'.amsprint':'.pdf').'"');
+  header('Content-Type: application/pdf');
+  header('X-AMS-PDF-SHA256: '.$row['pdf_sha256']);
+  header('Content-Disposition: '.($download?'attachment':'inline').'; filename="'.preg_replace('/[^a-zA-Z0-9_-]/','_',$row['document_number']).'.pdf'.'"');
   header('Content-Length: '.strlen($bytes));echo $bytes;exit;
 }
