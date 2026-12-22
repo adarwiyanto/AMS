@@ -48,6 +48,7 @@ const server = http.createServer((req,res)=>{
    await check('#softcopyViewer');
    await page.screenshot({path:path.join(root,'pdf-fixtures','modal-'+viewport.width+'.png')});
    await page.click('#closeSoftcopy');
+   await page.waitForFunction(()=>document.getElementById('accessCode').value==='');
    assert.equal(await page.inputValue('#accessCode'),'');
    await page.close();
   }
