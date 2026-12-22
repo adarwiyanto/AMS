@@ -3,6 +3,7 @@ require_once __DIR__ . '/app/bootstrap.php';
 require_once __DIR__ . '/app/auth.php';
 require_once __DIR__ . '/app/db.php';
 require_once __DIR__ . '/app/controllers/common.php';
+require_once __DIR__ . '/app/medical_documents.php';
 
 auth_require_role(['admin','dokter','perawat']);
 $u = auth_user();
@@ -131,11 +132,17 @@ if (is_post()) {
   }
 
   flash_set('ok','Kunjungan diperbarui.');
-  if (($_POST['save_mode'] ?? '') === 'pdf') redirect('/visit_pdf.php?id=' . $id);
+  if (($_POST['save_mode'] ?? '') === 'pdf') {
+    if(med_ready()){
+      $currentDoc=med_latest('visit',$id);
+      redirect('/document.php?type=visit&id='.$id.($currentDoc&&med_status($currentDoc)==='valid'?'&revision=1':''));
+    }
+    redirect('/visit_pdf.php?id=' . $id);
+  }
   redirect('/visits.php?patient_id='.(int)$v['patient_id']);
 }
 
-$title = "Edit Kunjungan";
+$title = "Edit Pemeriksaan Pasien";
 require __DIR__ . '/app/views/partials/header.php';
 ?>
 <style>
@@ -149,20 +156,26 @@ require __DIR__ . '/app/views/partials/header.php';
 </style>
 
 <div class="card">
-  <div class="h1">Edit Kunjungan</div>
+  <div class="h1">Edit Pemeriksaan Pasien</div>
   <div class="muted">No: <?= e($v['visit_no']) ?> | Pasien: <?= e($v['mrn'].' - '.$v['full_name']) ?></div>
   <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
     <a class="btn small secondary" href="<?= e(url('/sick_letters.php?visit_id='.(int)$id)) ?>">Surat Sakit</a>
     <a class="btn small secondary" href="<?= e(url('/consents.php?visit_id='.(int)$id)) ?>">Informed Consent</a>
+    <a class="btn small secondary" href="<?= e(url('/health_certificates.php?visit_id='.(int)$id)) ?>">Surat Sehat</a>
+    <a class="btn small secondary" href="<?= e(url('/prescriptions.php?visit_id='.(int)$id)) ?>">Resep</a>
+    <a class="btn small secondary" href="<?= e(url('/referrals.php?visit_id='.(int)$id)) ?>">Rujukan</a>
+    <a class="btn small secondary" href="<?= e(url('/medical_letters.php?type=lab&visit_id='.(int)$id)) ?>">Pengantar Lab</a>
+    <a class="btn small secondary" href="<?= e(url('/medical_letters.php?type=radiology&visit_id='.(int)$id)) ?>">Pengantar Radiologi</a>
+    <a class="btn small secondary" href="<?= e(url('/medical_letters.php?type=other&visit_id='.(int)$id)) ?>">Surat Lainnya</a>
   </div>
 </div>
 
 <div class="card">
-  <form method="post" class="grid" autocomplete="off" enctype="multipart/form-data">
+  <form method="post" class="grid ams-exam-form" autocomplete="off" enctype="multipart/form-data">
     <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
     <input type="hidden" name="id" value="<?= (int)$id ?>">
 
-    <div class="col-12">
+    <section class="ams-exam-panel col-6"><h3>Detail Pemeriksaan</h3><div class="grid"><div class="col-12">
       <div class="label">Anamnesa</div>
       <textarea class="input" name="anamnesis"><?= e($v['anamnesis'] ?? '') ?></textarea>
     </div>
@@ -170,10 +183,7 @@ require __DIR__ . '/app/views/partials/header.php';
       <div class="label">Pemeriksaan Fisik</div>
       <textarea class="input" name="physical_exam"><?= e(trim((string)($v['physical_exam'] ?? '')) !== '' ? $v['physical_exam'] : $physicalDefaultTemplate) ?></textarea>
     </div>
-    <div class="col-12">
-      <div class="label">Laporan USG</div>
-      <textarea class="input" name="usg_report"><?= e($v['usg_report'] ?? '') ?></textarea>
-    </div>
+
     <div class="col-12">
       <div class="label">Diagnosa Akhir</div>
       <textarea class="input" name="diagnosis" rows="3"><?= e($v['diagnosis'] ?? '') ?></textarea>
@@ -191,15 +201,16 @@ require __DIR__ . '/app/views/partials/header.php';
       <textarea class="input" name="therapy"><?= e($v['therapy'] ?? '') ?></textarea>
     </div>
 
-    <div class="col-12">
+    </div></section>
+<section class="ams-exam-panel col-6"><h3>Hasil USG / Gambar Pemeriksaan</h3><div class="grid"><div class="col-12">
       <div class="h1" style="font-size:16px;margin-top:4px">Foto USG</div>
       <div class="muted">Upload foto hasil USG (JPG/PNG). Foto akan ikut tercetak pada "Print Hasil".</div>
 
       <div class="usg-upload-row" style="margin-top:10px">
         <input id="usg_images_edit" class="file-hidden" type="file" name="usg_images[]" accept=".jpg,.jpeg,.png" multiple>
-        <label class="btn secondary" for="usg_images_edit">Pilih Foto</label>
+        <label class="btn secondary" for="usg_images_edit">+ Upload Gambar</label>
 
-        <input class="input" name="usg_caption" placeholder="Caption (opsional, mis: Abdomen, Ginjal kanan)" style="min-width:320px;flex:1">
+        <input class="input" name="usg_caption" placeholder="Caption (opsional, mis: Abdomen, Ginjal kanan)" style="min-width:0;flex:1">
         <div class="muted" style="align-self:center">Bisa multi. Caption akan dipakai untuk semua foto yang dipilih.</div>
       </div>
 
@@ -223,8 +234,11 @@ require __DIR__ . '/app/views/partials/header.php';
         </div>
       <?php endif; ?>
     </div>
-
-    <div class="col-12" style="display:flex;justify-content:flex-end;gap:10px">
+<div class="col-12">
+      <div class="label">Ekspertise / Kesimpulan USG</div>
+      <textarea class="input" name="usg_report"><?= e($v['usg_report'] ?? '') ?></textarea>
+    </div></div></section>
+<div class="col-12" style="display:flex;justify-content:flex-end;gap:10px">
       <a class="btn secondary" href="<?= e(url('/visits.php?patient_id='.(int)$v['patient_id'])) ?>">Kembali</a>
       <button class="btn" type="submit" name="save_mode" value="save">Simpan</button>
       <button class="btn secondary" type="submit" name="save_mode" value="pdf">Simpan &amp; PDF</button>

@@ -5,6 +5,13 @@ require_once __DIR__ . '/app/db.php';
 require_once __DIR__ . '/app/controllers/common.php';
 require_once __DIR__ . '/app/continuous_pdf.php';
 auth_require_role(['admin','dokter','perawat']);
+require_once __DIR__.'/app/medical_documents.php';
+if(med_ready()){
+  $source=(int)($_GET['id']??0);
+  $last=med_latest('visit',$source);
+  if($last&&med_status($last)==='valid')redirect('/document_pdf.php?id='.$last['id']);
+  redirect('/document.php?type=visit&id='.$source);
+}
 $settings=get_settings();
 $id=(int)($_GET['id']??0);
 $st=db()->prepare('SELECT v.*,p.mrn,p.full_name,p.dob,p.gender,p.address,u.full_name AS doctor_name,u.signature_path AS doctor_signature_path FROM visits v JOIN patients p ON p.id=v.patient_id LEFT JOIN users u ON u.id=v.doctor_id WHERE v.id=? LIMIT 1');

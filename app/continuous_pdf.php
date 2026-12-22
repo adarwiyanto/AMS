@@ -7,13 +7,39 @@ class AMSContinuousPDF {
   private float $width = 595.28;
   private float $margin = 42;
   private float $fontSize = 11;
+  private ?float $fixedHeight = null;
+  private array $pageOperations = [];
+  public function __construct(string $format = 'continuous') {
+    if ($format === 'a5') { $this->width=419.53; $this->fixedHeight=595.28; $this->margin=25; }
+    elseif ($format === 'a4') $this->fixedHeight=841.89;
+  }
+  private function space(float $height): void {
+    if ($this->fixedHeight !== null && $this->y+$height+$this->margin>$this->fixedHeight && $this->operations) {
+      $this->pageOperations[]=$this->operations; $this->operations=[]; $this->y=30;
+    }
+  }
+  public function reserve(float $height): void { $this->space($height); }
+  public function qr(array $matrix, float $size=105): void {
+    $this->space($size+8);
+    $this->operations[]=['qr',$matrix,$this->width-$this->margin-$size,$this->y,$size];
+    $this->y+=$size+8;
+  }
   private function txt(string $str): string {
     $converted = @iconv('UTF-8', 'Windows-1252//TRANSLIT//IGNORE', $str);
     $converted = $converted === false ? $str : $converted;
     return str_replace(["\\",'(',')',"\r","\n"], ['\\\\','\\(','\\)',' ',' '], $converted);
   }
   private function estimate(string $str, float $size): float {
-    return strlen((string)@iconv('UTF-8', 'Windows-1252//TRANSLIT//IGNORE', $str)) * $size * .50;
+    $encoded=(string)@iconv('UTF-8','Windows-1252//TRANSLIT//IGNORE',$str);
+    $total=0.0;
+    foreach(str_split($encoded) as $c) {
+      if(str_contains('MW@%',$c))$total+=.96;
+      elseif(str_contains("ilIjtfr.,:;!| '",$c))$total+=.36;
+      elseif(ctype_upper($c))$total+=.76;
+      elseif(ord($c)>127)$total+=.75;
+      else $total+=.60;
+    }
+    return $total*$size;
   }
   private function wrap(string $line, float $size, float $max): array {
     $words = preg_split('/\s+/u', trim($line)) ?: [];
@@ -42,68 +68,84 @@ class AMSContinuousPDF {
     foreach (preg_split('/\R/u',$value) ?: [] as $paragraph) {
       foreach($this->wrap($paragraph,(float)$size,$this->width-2*$this->margin) as $line) {
         // Koordinat PDF dari bawah, dihitung setelah tinggi halaman final.
+        $this->space($size*1.42);
         $this->operations[]=['text',$this->margin,$this->y,$size,$font,$this->txt($line)];
         $this->y += $size*1.42;
       }
     }
     $this->y += $gap;
   }
-  public function heading(string $value): void { $this->y+=9;$this->text($value,11,true,3); }
-  public function rule(): void { $this->operations[]=['line',$this->margin,$this->y,$this->width-$this->margin];$this->y+=12; }
-  public function image(string $path, float $maxWidth=400, float $maxHeight=230): void {
-    if(!is_file($path))return;
-    $info=@getimagesize($path);if(!$info)return;
+  public function heading(string $value): void { $this->space(42);$this->y+=9;$this->text($value,11,true,3); }
+  public function rule(): void { $this->space(12);$this->operations[]=['line',$this->margin,$this->y,$this->width-$this->margin];$this->y+=12; }
+  public function image(string $path, float $maxWidth=400, float $maxHeight=230,bool $strict=false): void {
+    if(!is_file($path)){if($strict)throw new RuntimeException('Lampiran tidak tersedia.');return;}
+    $info=@getimagesize($path);if(!$info){if($strict)throw new RuntimeException('Lampiran rusak.');return;}
     $temp=null;
     if($info[2]!==IMAGETYPE_JPEG) {
-      if(!function_exists('imagecreatefromstring'))return;
-      $source=@imagecreatefromstring((string)file_get_contents($path));if(!$source)return;
+      if(!function_exists('imagecreatefromstring')){if($strict)throw new RuntimeException('PHP GD diperlukan.');return;}
+      $source=@imagecreatefromstring((string)file_get_contents($path));if(!$source){if($strict)throw new RuntimeException('Gambar gagal dibaca.');return;}
       $temp=imagecreatetruecolor(imagesx($source),imagesy($source));
       imagefill($temp,0,0,imagecolorallocate($temp,255,255,255));imagecopy($temp,$source,0,0,0,0,imagesx($source),imagesy($source));
       imagedestroy($source);ob_start();imagejpeg($temp,null,82);$data=ob_get_clean();imagedestroy($temp);
     } else $data=@file_get_contents($path);
-    if(!$data)return;
-    $factor=min($maxWidth/$info[0],$maxHeight/$info[1],1);
+    if(!$data){if($strict)throw new RuntimeException('Gambar gagal diproses.');return;}
+    $factor=min($maxWidth/$info[0],($this->width-2*$this->margin)/$info[0],$maxHeight/$info[1],1);
     $w=$info[0]*$factor;$h=$info[1]*$factor;
     $key='Im'.(count($this->images)+1);
     $this->images[$key]=['data'=>$data,'width'=>$info[0],'height'=>$info[1]];
-    $this->operations[]=['image',$key,$this->margin,$this->y,$w,$h];$this->y+=$h+10;
+    $this->space($h+10);$this->operations[]=['image',$key,$this->margin,$this->y,$w,$h];$this->y+=$h+10;
   }
-  public function output(string $filename): void {
-    $height=max(841.89,$this->y+42);
-    // PDF readers may cap user-space pages (14400pt); truncate never silently.
-    if($height>14000) throw new RuntimeException('Dokumen melebihi batas tinggi satu halaman PDF (sekitar 4,9 meter). Kurangi jumlah gambar USG.');
+  private function renderOperations(array $operations,float $height): string {
     $stream='';
-    foreach($this->operations as $op) {
+    foreach($operations as $op) {
       if($op[0]==='text') {
         [,$x,$y,$size,$font,$str]=$op;
-        $stream.=sprintf("BT /%s %d Tf 1 0 0 1 %.2f %.2f Tm (%s) Tj ET\n",$font,$size,$x,$height-$y-$size,$str);
+        $stream.=sprintf("0 g BT /%s %d Tf 1 0 0 1 %.2f %.2f Tm (%s) Tj ET\n",$font,$size,$x,$height-$y-$size,$str);
       } elseif($op[0]==='line') {
         $stream.=sprintf("0.75 G 0.7 w %.2f %.2f m %.2f %.2f l S\n",$op[1],$height-$op[2],$op[3],$height-$op[2]);
+      } elseif($op[0]==='qr') {
+        [,$matrix,$x,$y,$size]=$op;$unit=$size/(count($matrix)+8);
+        $stream.=sprintf("q 1 g %.4f %.4f %.4f %.4f re f 0 g\n",$x,$height-$y-$size,$size,$size);
+        foreach($matrix as $row=>$line)foreach($line as $col=>$dark)if($dark)
+          $stream.=sprintf("%.4f %.4f %.4f %.4f re\n",$x+($col+4)*$unit,$height-$y-($row+5)*$unit,$unit,$unit);
+        $stream.="f Q\n";
       } else {
         [,$key,$x,$y,$w,$h]=$op;
         $stream.=sprintf("q %.2f 0 0 %.2f %.2f %.2f cm /%s Do Q\n",$w,$h,$x,$height-$y-$h,$key);
       }
     }
+    return $stream;
+  }
+  public function bytes(): string {
+    $height=$this->fixedHeight??max(841.89,$this->y+42);
+    if($height>14000) throw new RuntimeException('Dokumen melebihi batas tinggi PDF.');
     $objects=[];
     $add=function(string $value) use (&$objects):int { $objects[]=$value;return count($objects); };
-    $catalog=$add('');$pages=$add('');$page=$add('');
-    $content=$add('<< /Length '.strlen($stream)." >>\nstream\n".$stream."endstream");
+    $catalog=$add('');$pages=$add('');
     $regular=$add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
     $bold=$add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
     $refs=[];
     foreach($this->images as $key=>$im) {
       $refs[]='/'.$key.' '.$add('<< /Type /XObject /Subtype /Image /Width '.$im['width'].' /Height '.$im['height'].' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '.strlen($im['data'])." >>\nstream\n".$im['data']."\nendstream").' 0 R';
     }
+    $children=[];
+    foreach(array_merge($this->pageOperations,[$this->operations]) as $operations){
+      $stream=$this->renderOperations($operations,$height);
+      $content=$add('<< /Length '.strlen($stream)." >>\nstream\n".$stream."endstream");
+      $children[]=$add(sprintf('<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> /XObject << %s >> >> /Contents %d 0 R >>',$pages,$this->width,$height,$regular,$bold,implode(' ',$refs),$content)).' 0 R';
+    }
     $objects[$catalog-1]='<< /Type /Catalog /Pages '.$pages.' 0 R >>';
-    $objects[$pages-1]='<< /Type /Pages /Kids ['.$page.' 0 R] /Count 1 >>';
-    $objects[$page-1]=sprintf('<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> /XObject << %s >> >> /Contents %d 0 R >>',$pages,$this->width,$height,$regular,$bold,implode(' ',$refs),$content);
+    $objects[$pages-1]='<< /Type /Pages /Kids ['.implode(' ',$children).'] /Count '.count($children).' >>';
     $bytes="%PDF-1.4\n";$offset=[0];
     foreach($objects as $i=>$obj){$offset[]=strlen($bytes);$bytes.=($i+1)." 0 obj\n".$obj."\nendobj\n";}
     $xref=strlen($bytes);$bytes.="xref\n0 ".(count($objects)+1)."\n0000000000 65535 f \n";
     for($i=1;$i<count($offset);$i++)$bytes.=sprintf('%010d 00000 n ', $offset[$i])."\n";
-    $bytes.="trailer\n<< /Size ".(count($objects)+1).' /Root '.$catalog." 0 R >>\nstartxref\n".$xref."\n%%EOF";
+    return $bytes."trailer\n<< /Size ".(count($objects)+1).' /Root '.$catalog." 0 R >>\nstartxref\n".$xref."\n%%EOF";
+  }
+  public function output(string $filename): void {
+    $bytes=$this->bytes();
     header('Content-Type: application/pdf'); header('Cache-Control: private, no-store');
-    header('Content-Disposition: inline; filename="'.preg_replace('/[^a-zA-Z0-9_-]/','_', $filename).'"');
+    header('Content-Disposition: inline; filename="'.preg_replace('/[^a-zA-Z0-9_-]/','_',pathinfo($filename,PATHINFO_FILENAME)).'.pdf"');
     header('Content-Length: '.strlen($bytes));echo $bytes;
   }
 }

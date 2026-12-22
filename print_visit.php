@@ -5,6 +5,11 @@ require_once __DIR__ . '/app/db.php';
 require_once __DIR__ . '/app/controllers/common.php';
 
 auth_require();
+require_once __DIR__ . '/app/medical_documents.php';
+if (med_ready() && !defined('AMS_VISIT_PREVIEW')) {
+  redirect('/document.php?type=visit&id='.(int)($_GET['id']??0));
+}
+
 $u = auth_user();
 $settings = get_settings();
 
@@ -141,7 +146,7 @@ $age = age_from_dob($v['dob']);
     <div class="sign">
       <div class="signbox">
         <div style="height:16px"></div>
-        <?php if ($sig): ?><img src="<?= e(url($sig)) ?>" alt="Tanda tangan"><?php endif; ?>
+        <?php if ($sig && !med_ready()): ?><img src="<?= e(url($sig)) ?>" alt="Tanda tangan"><?php endif; ?>
         <div style="margin-top:6px"><?= e($v['doctor_name'] ?? $u['full_name']) ?></div>
       </div>
     </div>

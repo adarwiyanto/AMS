@@ -3,6 +3,7 @@ require_once __DIR__ . '/app/bootstrap.php';
 require_once __DIR__ . '/app/auth.php';
 require_once __DIR__ . '/app/db.php';
 require_once __DIR__ . '/app/controllers/common.php';
+require_once __DIR__ . '/app/medical_documents.php';
 
 auth_require_role(['admin','dokter','perawat']);
 $u = auth_user();
@@ -116,6 +117,8 @@ if ($action === 'create_consent') {
     [$visitId, (int)$visit['patient_id'], (int)$visit['doctor_id'], $consentNo, $procedure, $diagnosis, $risks, $benefits, $alternatives, $notes, $signerName, $signerRelation, $sigPath, now_dt()]
   );
 
+  $newDocumentSource=(int)db()->lastInsertId();
+  if(med_ready())redirect('/document.php?type=consent&id='.$newDocumentSource);
   flash_set('ok','Informed consent dibuat. No: ' . $consentNo);
   redirect('/consents.php?visit_id=' . $visitId);
 }

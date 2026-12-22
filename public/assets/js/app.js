@@ -125,3 +125,12 @@ function restoreNavGroups(){
 }
 
 document.addEventListener('DOMContentLoaded', restoreNavGroups);
+
+document.addEventListener('DOMContentLoaded',function(){
+  document.querySelectorAll('.nav-group').forEach(function(group){
+    if(group.querySelector('a.active') || (group.dataset.navGroup==='documents' && /medical_letters\.php|document\.php/.test(location.pathname))){
+      group.classList.add('open');const sub=group.querySelector('.nav-sub');const toggle=group.querySelector('.nav-toggle');
+      if(sub)sub.hidden=false;if(toggle)toggle.setAttribute('aria-expanded','true');
+    }
+  });
+});

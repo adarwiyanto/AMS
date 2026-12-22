@@ -1,0 +1,48 @@
+name: Medical documents checks
+on:
+  pull_request:
+    paths:
+      - '**.php'
+      - '**.sql'
+      - 'public/assets/**'
+      - '.github/workflows/medical-documents-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ams-ci-test-only
+          MYSQL_DATABASE: ams_test
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PHP syntax and QR/PDF
+        run: |
+          php -v
+          find app tests tools -name '*.php' -print0 | xargs -0 -n1 php -l
+          for f in *.php; do case "$f" in *_backup.php) continue;; esac; php -l "$f"; done
+          php tests/medical_qr_test.php
+      - name: Isolated database migration and issuance
+        env:
+          MYSQL_PWD: ams-ci-test-only
+          AMS_TEST_DB: '1'
+          AMS_PUBLIC_ORIGIN: https://practice.example
+        run: |
+          php -m | grep pdo_mysql
+          mysql -h127.0.0.1 -uroot ams_test < install/schema.sql
+          cp app/config.sample.php app/config.php
+          php -r '$c=require "app/config.php";$c["db"]["name"]="ams_test";$c["db"]["pass"]=getenv("MYSQL_PWD");file_put_contents("app/config.php","<?php return ".var_export($c,true).";");'
+          export AMS_DB_BACKUP_DIR="$(mktemp -d)"
+          chmod 700 "$AMS_DB_BACKUP_DIR"
+          php tools/migrate_medical_documents.php
+          php tools/migrate_medical_documents.php
+          php tests/medical_documents_integration.php
+          rm -f app/config.php
+          rm -rf "$AMS_DB_BACKUP_DIR"

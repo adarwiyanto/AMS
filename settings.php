@@ -29,6 +29,11 @@ function save_upload(string $field, string $dirRel, array $allowedExt): ?string 
 }
 
 if (is_post()) {
+  $origin=rtrim(trim((string)($_POST['medical_public_origin']??'')),'/');
+  if($origin!==''&&!preg_match('~^https://[a-zA-Z0-9.-]+(?::[0-9]+)?$~D',$origin)){
+    flash_set('err','Alamat verifikasi wajib berupa domain HTTPS, tanpa path.');redirect('/settings.php');
+  }
+  set_setting('medical_public_origin',$origin);
   set_setting('brand_title', trim($_POST['brand_title'] ?? 'Praktek dr. Agus'));
   set_setting('brand_badge', trim($_POST['brand_badge'] ?? 'Adena Medical System'));
   set_setting('footer_text', trim($_POST['footer_text'] ?? '© 2026 Adena Medical System ver 1.1'));
@@ -99,13 +104,18 @@ require __DIR__ . '/app/views/partials/header.php';
     </div>
 
     <div class="col-6">
-      <div class="label">Tanda tangan (png/jpg/webp)</div>
+      <div class="label">Arsip tanda tangan lama (tidak dipakai pada dokumen QR baru)</div>
       <input class="input" type="file" name="signature" accept=".png,.jpg,.jpeg,.webp">
       <?php if (!empty($settings['signature_path'])): ?>
         <div class="muted" style="margin-top:6px">Saat ini: <code><?= e($settings['signature_path']) ?></code></div>
       <?php endif; ?>
     </div>
 
+    <div class="col-12">
+      <label class="label" for="medicalOrigin">Domain verifikasi QR (HTTPS)</label>
+      <input id="medicalOrigin" class="input" name="medical_public_origin" type="url" value="<?= e($settings['medical_public_origin'] ?? '') ?>" placeholder="https://domain-praktik.example">
+      <div class="muted">Isi alamat domain publik praktik tanpa path. Base path AMS ditambahkan otomatis.</div>
+    </div>
     <div class="col-12">
       <div class="label">Custom CSS (opsional)</div>
       <textarea class="input" name="custom_css" placeholder="Tulis CSS di sini..."><?= e($settings['custom_css'] ?? '') ?></textarea>
