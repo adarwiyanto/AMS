@@ -34,6 +34,7 @@ if(is_post()){
       if(!$locked)throw new RuntimeException('Surat tidak ditemukan.');
       $pdo->prepare('UPDATE health_certificates SET purpose=?,occupation=?,findings=?,conclusion=?,expires_at=? WHERE id=?')->execute([$purpose,$occupation,$findings,$conclusion,$expires?:null,$editId]);
       health_measurements_save($editId,$measurements);
+      $pdo->prepare('INSERT INTO audit_logs(created_at,user_id,action,meta) VALUES(?,?,?,?)')->execute([now_dt(),$u['id'],'health_certificate_edit',json_encode(['source_id'=>$editId])]);
       $latest=med_latest('health',$editId,true);
       $pdo->commit();redirect('/document.php?type=health&id='.$editId.($latest&&med_status($latest)==='valid'?'&revision=1':''));
     }

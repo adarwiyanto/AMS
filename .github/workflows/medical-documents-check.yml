@@ -45,6 +45,11 @@ jobs:
           pdftoppm -r 140 -png -singlefile pdf-fixtures/rx.pdf pdf-fixtures/rx
           node --check public/assets/js/medical_pdf_viewer.js
           node --check public/assets/js/medical_verify.js
+      - name: PDF.js canvas browser smoke test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ams-browser" --no-save playwright@1.57.0
+          "$RUNNER_TEMP/ams-browser/node_modules/.bin/playwright" install chromium
+          NODE_PATH="$RUNNER_TEMP/ams-browser/node_modules" node tests/medical_pdf_viewer_test.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: AMS-PDF-V2-synthetic-previews
