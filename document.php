@@ -35,11 +35,14 @@ $title=med_types()[$type];require __DIR__.'/app/views/partials/header.php';
     <div class="doc-toolbar"><strong>Preview <?= e($title) ?></strong><div class="doc-toolbar-actions">
       <?php if($isActive&&!$revisionMode):?>
       <a class="btn secondary" target="_blank" rel="noopener" href="<?= e(url($preview.'&download=1')) ?>">Unduh PDF</a>
-      <a class="btn" href="<?= e(url($preview.'&format=print&print_job=1')) ?>">Cetak <?= $type==='rx'?'A5':'A4' ?> (Print Agent)</a>
+      <?php if(med_workflow_ready()):?><form method="post" action="<?= e(url('/document_print.php')) ?>">
+        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="id" value="<?= (int)$doc['id'] ?>">
+        <button class="btn" type="submit">Cetak <?= $type==='rx'?'A5':'A4' ?></button>
+      </form><?php else:?><span class="muted">Aktifkan migrasi 007 untuk cetak.</span><?php endif;?>
       <?php else:?><span class="doc-badge">Draf · tidak valid</span><?php endif;?>
     </div></div>
     <div class="ams-pdf-viewer" data-pdf-url="<?= e(url($preview)) ?>"><p>Memuat preview PDF…</p></div><script type="module" src="<?= e(url('/public/assets/js/medical_pdf_viewer.js')) ?>"></script>
-    <?php if($isActive&&!$revisionMode):?><p class="muted">Cetak: buka file .amsprint dengan AMS Print Agent Windows. PDF tetap dapat diunduh.</p><?php endif;?>
+    <?php if($isActive&&!$revisionMode):?><p class="muted">Cetak melalui AMS Print Agent Windows versi terbaru, tanpa mengunduh file cetak. PDF tetap dapat diunduh.</p><?php endif;?>
   </section>
   <aside class="doc-preview-rail">
     <section class="card"><h2 class="h1">Informasi Dokumen</h2>
@@ -64,6 +67,7 @@ $title=med_types()[$type];require __DIR__.'/app/views/partials/header.php';
         </form>
       </section>
     <?php endif;?>
+    <?php $linkedVisit=(int)($type==='visit'?$src:($source['visit_id']??0));if($linkedVisit>0):?><a class="btn secondary" href="<?= e(url('/visit_documents.php?visit_id='.$linkedVisit)) ?>">Dokumen Pemeriksaan</a><?php endif;?>
     <a class="btn secondary" href="<?= e(url('/medical_documents.php')) ?>">Riwayat Dokumen</a>
   </aside>
 </div>

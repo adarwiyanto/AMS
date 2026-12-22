@@ -6,7 +6,7 @@ const {chromium} = require('playwright');
 const root = path.resolve(__dirname,'..');
 const fixture = fs.readFileSync(path.join(root,'pdf-fixtures/health.pdf'));
 const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/public/assets/css/medical_documents.css"></head><body>
-<button id="showSoftcopy">Lihat Soft Copy</button><dialog id="softcopyDialog" class="verify-dialog"><button id="closeSoftcopy">Tutup</button><form action="/fixture.pdf" id="softcopyForm" method="post"><input id="accessCode" name="code"><button id="preview">Buka PDF</button></form><div class="ams-pdf-viewer" id="softcopyViewer"></div></dialog><div class="ams-pdf-viewer" data-pdf-url="/fixture.pdf"></div><script type="module" src="/public/assets/js/medical_verify.js"></script></body></html>`;
+<button id="showSoftcopy">Lihat Soft Copy</button><dialog id="softcopyDialog" class="verify-dialog"><button id="closeSoftcopy">Tutup</button><form action="/fixture.pdf" id="softcopyForm" method="post"><input id="accessCode" name="code" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric"><label><input id="legacyCode" type="checkbox">Kode lama</label><button id="preview">Buka PDF</button></form><div class="ams-pdf-viewer" id="softcopyViewer"></div></dialog><div class="ams-pdf-viewer" data-pdf-url="/fixture.pdf"></div><script type="module" src="/public/assets/js/medical_verify.js"></script></body></html>`;
 const server = http.createServer((req,res)=>{
   if(req.url==='/'){
     res.writeHead(200,{'Content-Type':'text/html','Content-Security-Policy':"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; font-src 'self'; frame-src 'none'; form-action 'self'; base-uri 'none'"});
@@ -44,7 +44,13 @@ const server = http.createServer((req,res)=>{
      assert(drawn,selector+' canvas is blank');
    }
    await check('[data-pdf-url]');
-   await page.click('#showSoftcopy');await page.fill('#accessCode','TEST');await page.click('#preview');
+   await page.click('#showSoftcopy');
+   assert.equal(await page.getAttribute('#accessCode','maxlength'),'6');
+   await page.fill('#accessCode','083729');await page.click('#preview');
+   await check('#softcopyViewer');
+   await page.check('#legacyCode');
+   assert.equal(await page.getAttribute('#accessCode','maxlength'),'16');
+   await page.fill('#accessCode','ABCDEF0123456789');await page.click('#preview');
    await check('#softcopyViewer');
    await page.screenshot({path:path.join(root,'pdf-fixtures','modal-'+viewport.width+'.png')});
    await page.click('#closeSoftcopy');

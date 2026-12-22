@@ -149,7 +149,11 @@ if ($action === 'create_visit') {
   }
 
   flash_set('ok','Kunjungan tersimpan. No: ' . $visitNo);
-  if (($_POST['save_mode'] ?? '') === 'pdf') redirect('/visit_pdf.php?id=' . $newVisitId);
+  if (($_POST['save_mode'] ?? '') === 'documents' && med_ready()) redirect('/visit_documents.php?visit_id='.$newVisitId);
+  if (($_POST['save_mode'] ?? '') === 'pdf') {
+    if(med_ready())redirect('/document.php?type=visit&id='.$newVisitId);
+    redirect('/visit_pdf.php?id=' . $newVisitId);
+  }
   redirect('/visits.php?patient_id=' . $patientId);
 }
 
@@ -169,6 +173,7 @@ if ($action === 'update_visit') {
   );
 
   flash_set('ok','Kunjungan diperbarui.');
+  if (($_POST['save_mode'] ?? '') === 'documents' && med_ready()) redirect('/visit_documents.php?visit_id='.$id);
   if (($_POST['save_mode'] ?? '') === 'pdf') {
     if(med_ready()){
       $currentDoc=med_latest('visit',$id);
@@ -274,7 +279,9 @@ if ($patientId <= 0) {
 
               <?php if (!empty($r['handled_visit_id'])): ?>
                 <a class="btn small secondary" href="<?= e(url('/visit_edit.php?id='.(int)$r['handled_visit_id'])) ?>">Edit</a>
-                <a class="btn small" href="<?= e(url('/print_visit.php?id='.(int)$r['handled_visit_id'])) ?>" target="_blank">Print Hasil</a>
+                <?php if(med_ready()):?>
+                <a class="btn small" href="<?= e(url('/visit_documents.php?visit_id='.(int)$r['handled_visit_id'])) ?>">Buat / Kelola Dokumen</a>
+                <?php else:?><a class="btn small" href="<?= e(url('/print_visit.php?id='.(int)$r['handled_visit_id'])) ?>" target="_blank">Print Hasil</a><?php endif;?>
                 <a class="btn small secondary" href="<?= e(url('/prescriptions.php?visit_id='.(int)$r['handled_visit_id'])) ?>">Resep</a>
                 <a class="btn small secondary" href="<?= e(url('/referrals.php?visit_id='.(int)$r['handled_visit_id'])) ?>">Rujukan</a>
                 <a class="btn small secondary" href="<?= e(url('/health_certificates.php?visit_id='.(int)$r['handled_visit_id'])) ?>">Surat Sehat</a>
@@ -412,6 +419,7 @@ require __DIR__ . '/app/views/partials/header.php';
 <div class="col-12" style="display:flex;justify-content:flex-end;gap:10px">
         <button class="btn" type="submit" name="save_mode" value="save">Simpan Kunjungan</button>
         <button class="btn secondary" type="submit" name="save_mode" value="pdf">Simpan &amp; PDF</button>
+        <?php if(med_ready()):?><button class="btn" type="submit" name="save_mode" value="documents">Simpan &amp; Buat Dokumen</button><?php endif;?>
       </div>
     </form>
   </div>
@@ -430,7 +438,9 @@ require __DIR__ . '/app/views/partials/header.php';
             <td><?= e($v['doctor_name'] ?? '-') ?></td>
             <td style="display:flex;gap:8px;flex-wrap:wrap">
               <a class="btn small secondary" href="<?= e(url('/visit_edit.php?id='.(int)$v['id'])) ?>">Edit</a>
-              <a class="btn small" href="<?= e(url('/print_visit.php?id='.(int)$v['id'])) ?>" target="_blank">Print Hasil</a>
+              <?php if(med_ready()):?>
+                <a class="btn small" href="<?= e(url('/visit_documents.php?visit_id='.(int)$v['id'])) ?>">Buat / Kelola Dokumen</a>
+                <?php else:?><a class="btn small" href="<?= e(url('/print_visit.php?id='.(int)$v['id'])) ?>" target="_blank">Print Hasil</a><?php endif;?>
               <a class="btn small secondary" href="<?= e(url('/prescriptions.php?visit_id='.(int)$v['id'])) ?>">Resep</a>
               <a class="btn small secondary" href="<?= e(url('/referrals.php?visit_id='.(int)$v['id'])) ?>">Rujukan</a>
                 <a class="btn small secondary" href="<?= e(url('/health_certificates.php?visit_id='.(int)$v['id'])) ?>">Surat Sehat</a>

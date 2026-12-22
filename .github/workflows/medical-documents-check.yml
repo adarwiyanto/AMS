@@ -39,7 +39,7 @@ jobs:
           pdftotext -layout pdf-fixtures/health.pdf pdf-fixtures/health.txt
           grep '30.4 kg/m' pdf-fixtures/health.txt
           grep 'Normal' pdf-fixtures/health.txt
-          grep 'ABCDEF0123456789' pdf-fixtures/health.txt
+          grep '083729' pdf-fixtures/health.txt
           pdftoppm -r 220 -png -singlefile pdf-fixtures/health.pdf pdf-fixtures/health
           zbarimg --quiet pdf-fixtures/health.png | grep 'https://practice.example/verify.php?t='
           pdftoppm -r 140 -png -singlefile pdf-fixtures/rx.pdf pdf-fixtures/rx
