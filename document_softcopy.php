@@ -22,6 +22,8 @@ try{
 }catch(Throwable $e){$pdo->rollBack();throw $e;}
 if($attempts>20){http_response_code(429);exit('Terlalu banyak percobaan. Coba lagi nanti.');}
 if(!hash_equals($row['access_hash'],hash('sha256',$code))){http_response_code(403);exit('Kode akses tidak sesuai.');}
-$st=$pdo->prepare('SELECT document_number,status,expires_at,pdf_sha256,pdf_bytes FROM medical_documents WHERE id=?');$st->execute([$row['id']]);$pdf=$st->fetch();
+$job=isset($_POST['print_job']);
+$columns=$job?'COALESCE(print_pdf_sha256,pdf_sha256) AS pdf_sha256,COALESCE(print_pdf_bytes,pdf_bytes) AS pdf_bytes':'pdf_sha256,pdf_bytes';
+$st=$pdo->prepare('SELECT document_number,status,expires_at,'.$columns.' FROM medical_documents WHERE id=?');$st->execute([$row['id']]);$pdf=$st->fetch();
 if(!$pdf||med_status($pdf)!=='valid'){http_response_code(404);exit('Dokumen tidak tersedia.');}
-med_stream($pdf,isset($_POST['download']));
+med_stream($pdf,isset($_POST['download']),$job);

@@ -1,0 +1,1 @@
+Self-hosted PDF.js 5.6.205, legacy generic build from the npm pdfjs-dist distribution (Apache-2.0). The two minified modules are unchanged; Liberation Sans regular/bold and its license are distributed from the same package. AMS documents use the Helvetica/Helvetica-Bold standard fonts. Worker and library versions must be upgraded together. No CDN or external document processing.

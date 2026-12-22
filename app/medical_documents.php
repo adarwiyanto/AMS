@@ -2,6 +2,8 @@
 require_once __DIR__.'/db.php';
 require_once __DIR__.'/continuous_pdf.php';
 require_once __DIR__.'/medical_qr.php';
+require_once __DIR__.'/medical_pdf_v2.php';
+require_once __DIR__.'/health_measurements.php';
 require_once __DIR__.'/controllers/common.php';
 
 function med_types(): array {
@@ -38,7 +40,10 @@ function med_source(string $type,int $id,bool $lock=false): ?array {
   if(!isset($tables[$type])||$id<1)return null;
   [$table,$number,$joins,$patient]=$tables[$type];
   $st=db()->prepare("SELECT s.*,$number AS source_number,$patient AS source_patient,p.mrn,p.full_name,p.dob,p.gender,p.address,v.visit_no AS linked_visit_no,v.visit_date AS linked_visit_date FROM $table s $joins WHERE s.id=?".(in_array($type,['lab','radiology','other'],true)?" AND s.letter_type=?":"").($lock?' FOR UPDATE':''));
-  $st->execute(in_array($type,['lab','radiology','other'],true)?[$id,$type]:[$id]);return $st->fetch()?:null;
+  $st->execute(in_array($type,['lab','radiology','other'],true)?[$id,$type]:[$id]);
+  $source=$st->fetch()?:null;
+  if($source&&$type==='health'&&med_v2_ready())$source['measurements']=health_measurements_get($id,$lock);
+  return $source;
 }
 function med_latest(string $type,int $source,bool $lock=false): ?array {
   $st=db()->prepare('SELECT id,document_type,source_id,document_number,revision,status,issued_at,expires_at,verification_url FROM medical_documents WHERE document_type=? AND source_id=? ORDER BY revision DESC LIMIT 1'.($lock?' FOR UPDATE':''));
@@ -77,54 +82,9 @@ function med_add_image(AMSContinuousPDF $pdf,string $rel,float $width=400,float 
   $pdf->image($path,$width,$height,true);
 }
 function med_pdf(string $type,array $source,array $doctor,array $settings,string $number,string $issued,?string $verify,?string $code,bool $printA4=false): string {
-  $pdf=new AMSContinuousPDF($type==='rx'?'a5':($type==='visit'&&!$printA4?'continuous':'a4'));
-  if(!empty($settings['logo_path'])&&med_image_path($settings['logo_path']))med_add_image($pdf,$settings['logo_path'],48,48);
-  $pdf->text((string)($settings['clinic_name']??$settings['brand_title']??'Praktik Dokter'),16,true);
-  $pdf->text((string)($settings['clinic_address']??''),9);
-  if(!empty($doctor['sip'])||!empty($settings['clinic_sip']))$pdf->text('SIP: '.(($doctor['sip']??'')?:($settings['clinic_sip']??'')),9);
-  $pdf->rule();
-  $pdf->text(strtoupper(med_types()[$type]),14,true);
-  $pdf->text('Nomor: '.$number.' | Tanggal terbit: '.$issued,10);
-  if($verify===null)$pdf->text('DRAF / BELUM DITERBITKAN - BUKAN DOKUMEN VALID',11,true);
-  $pdf->heading('Identitas pasien');
-  $pdf->text('Nama: '.$source['full_name'].' | No. RM: '.$source['mrn']);
-  $pdf->text('Tanggal lahir: '.($source['dob']?:'-').' | JK: '.$source['gender']);
-  if($type!=='rx')$pdf->text('Alamat: '.($source['address']??''));
-  $pdf->text('Kunjungan: '.($source['linked_visit_no']??'-').' | '.($source['linked_visit_date']??'-'),9);
-  $fields=[
-    'rx'=>['R/'=>'content'],
-    'referral'=>['Dokter tujuan'=>'referred_to_doctor','Spesialis / fasilitas'=>'referred_to_specialty','Diagnosis / alasan rujukan'=>'diagnosis'],
-    'health'=>['Tanggal pemeriksaan'=>'exam_date','Pekerjaan'=>'occupation','Keperluan surat'=>'purpose','Hasil pemeriksaan'=>'findings','Kesimpulan dokter'=>'conclusion','Berlaku sampai'=>'expires_at'],
-    'sick'=>['Istirahat mulai'=>'start_date','Sampai dengan'=>'end_date','Diagnosis'=>'diagnosis','Catatan'=>'notes'],
-    'visit'=>['Anamnesa'=>'anamnesis','Pemeriksaan fisik'=>'physical_exam','Ekspertise / Kesimpulan USG'=>'usg_report','Diagnosis akhir'=>'diagnosis','ICD-10'=>'diagnosis_icd10','ICD-9 USG'=>'usg_icd9','Terapi'=>'therapy'],
-    'lab'=>['Tujuan pemeriksaan'=>'destination','Pemeriksaan yang diminta'=>'content','Keterangan klinis'=>'notes'],
-    'radiology'=>['Tujuan pemeriksaan'=>'destination','Pemeriksaan yang diminta'=>'content','Keterangan klinis'=>'notes'],
-    'other'=>['Keperluan'=>'destination','Isi surat'=>'content','Catatan'=>'notes'],
-    'consent'=>['Tindakan'=>'procedure_name','Diagnosis'=>'diagnosis','Risiko'=>'risks','Manfaat'=>'benefits','Alternatif'=>'alternatives','Catatan'=>'notes']
-  ];
-  if($type==='health')$pdf->text('Berdasarkan pemeriksaan pada tanggal tersebut, dokter menerangkan hasil pemeriksaan kesehatan berikut.');
-  foreach($fields[$type] as $label=>$field)if(trim((string)($source[$field]??''))!==''){$pdf->heading($label);$pdf->text((string)$source[$field]);}
-  if($type==='visit'){
-    $st=db()->prepare('SELECT file_path,caption FROM usg_images WHERE visit_id=? ORDER BY sort_order,id');$st->execute([$source['id']]);
-    foreach($st->fetchAll() as $im){$pdf->heading('Foto USG');med_add_image($pdf,$im['file_path']);if($im['caption'])$pdf->text($im['caption'],9);}
-  }
-  if($type==='consent'){
-    $pdf->heading('Pernyataan persetujuan');
-    $pdf->text('Saya menyatakan telah menerima penjelasan mengenai tindakan di atas, memahami manfaat, risiko, serta alternatif, dan menyetujui tindakan dilakukan.');
-    $pdf->text('Pasien/keluarga: '.($source['signer_name']?:$source['full_name']).' ('.($source['signer_relation']??'').')');
-    if(!empty($source['signature_path']))med_add_image($pdf,$source['signature_path'],135,65);
-    elseif($verify!==null)throw new RuntimeException('Persetujuan pasien/keluarga belum ditandatangani.');
-  }
-  if($verify!==null)$pdf->reserve(205);
-  $pdf->rule();
-  $pdf->text('Dokter penerbit: '.$doctor['full_name'],11,true);
-  if($verify!==null){
-    $pdf->text('Dokumen elektronik. Pindai QR untuk mengecek status penerbitan.',9);
-    $pdf->text('Kode akses soft copy: '.$code,10,true);
-    $pdf->qr(medical_qr_matrix($verify),125);
-  }
-  return $pdf->bytes();
+  return med_pdf_v2($type,$source,$doctor,$settings,$number,$issued,$verify,$code,$printA4);
 }
+
 function med_issuer(array $u): array {
   $st=db()->prepare("SELECT id,full_name,sip,role FROM users WHERE id=? AND is_active=1 AND (role='dokter' OR (role='admin' AND COALESCE(sip,'')<>''))");
   $st->execute([(int)$u['id']]);$d=$st->fetch();
@@ -142,6 +102,7 @@ function med_issue(string $type,int $sourceId,array $u,int $replaceId=0): int {
       if(!$replaceId){$pdo->commit();return (int)$last['id'];}
       if((int)$last['id']!==$replaceId)throw new RuntimeException('Dokumen berubah; muat ulang preview revisi.');
     }elseif($replaceId){throw new RuntimeException('Dokumen berubah; muat ulang preview.');}
+    if(!med_v2_ready())throw new RuntimeException('Jalankan migrasi 006_medical_pdf_v2 terlebih dahulu.');
     $revision=$last?(int)$last['revision']+1:1;
     $number=($type==='visit'?'HASIL/':'').$source['source_number'].($revision>1?'-R'.$revision:'');
     $token=bin2hex(random_bytes(24));$code=strtoupper(bin2hex(random_bytes(8)));
@@ -153,6 +114,7 @@ function med_issue(string $type,int $sourceId,array $u,int $replaceId=0): int {
     $st=$pdo->prepare("INSERT INTO medical_documents(document_type,source_id,document_number,revision,patient_id,patient_label,doctor_name,issued_by,verification_url,token_hash,access_hash,pdf_sha256,pdf_bytes,print_pdf_sha256,print_pdf_bytes,issued_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     $st->execute([$type,$sourceId,$number,$revision,$source['source_patient'],med_mask($source['full_name']),$doctor['full_name'],$u['id'],$verify,hash('sha256',$token),hash('sha256',$code),hash('sha256',$bytes),$bytes,$printBytes===null?null:hash('sha256',$printBytes),$printBytes,$issued,$expires]);
     $id=(int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO medical_document_layout_versions(document_id,engine_version) VALUES(?,2)')->execute([$id]);
     if($last&&$last['status']==='valid')$pdo->prepare("UPDATE medical_documents SET status='replaced',replaced_by=? WHERE id=?")->execute([$id,$last['id']]);
     $pdo->prepare("INSERT INTO audit_logs(created_at,user_id,action,meta) VALUES(?,?,?,?)")->execute([$issued,$u['id'],'medical_document_issue',json_encode(['id'=>$id,'type'=>$type,'source_id'=>$sourceId])]);
     $pdo->commit();return $id;
@@ -168,10 +130,10 @@ function med_revoke(int $id,string $reason,array $u): void {
     $pdo->commit();
   }catch(Throwable $e){$pdo->rollBack();throw $e;}
 }
-function med_stream(array $row,bool $download=false): void {
+function med_stream(array $row,bool $download=false,bool $printJob=false): void {
   med_no_cache();$bytes=$row['pdf_bytes'];
   if(!is_string($bytes)||!hash_equals($row['pdf_sha256'],hash('sha256',$bytes))){http_response_code(409);exit('Integritas soft copy tidak sesuai.');}
-  header('Content-Type: application/pdf');
-  header('Content-Disposition: '.($download?'attachment':'inline').'; filename="'.preg_replace('/[^a-zA-Z0-9_-]/','_',$row['document_number']).'.pdf"');
+  header('Content-Type: '.($printJob?'application/octet-stream':'application/pdf'));
+  header('Content-Disposition: '.($download||$printJob?'attachment':'inline').'; filename="'.preg_replace('/[^a-zA-Z0-9_-]/','_',$row['document_number']).($printJob?'.amsprint':'.pdf').'"');
   header('Content-Length: '.strlen($bytes));echo $bytes;exit;
 }

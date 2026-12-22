@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       mysql:
         image: mysql:8.0
@@ -29,6 +29,31 @@ jobs:
           find app tests tools -name '*.php' -print0 | xargs -0 -n1 php -l
           for f in *.php; do case "$f" in *_backup.php) continue;; esac; php -l "$f"; done
           php tests/medical_qr_test.php
+      - name: V2 PDF layouts and actual PDF parser
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y poppler-utils zbar-tools
+          mkdir -p pdf-fixtures
+          php tests/medical_pdf_v2_test.php pdf-fixtures
+          for f in pdf-fixtures/*.pdf; do pdfinfo "$f" | grep -E '^Pages: +1$'; done
+          pdftotext -layout pdf-fixtures/health.pdf pdf-fixtures/health.txt
+          grep '30.4 kg/m' pdf-fixtures/health.txt
+          grep 'Normal' pdf-fixtures/health.txt
+          grep 'ABCDEF0123456789' pdf-fixtures/health.txt
+          pdftoppm -r 220 -png -singlefile pdf-fixtures/health.pdf pdf-fixtures/health
+          zbarimg --quiet pdf-fixtures/health.png | grep 'https://practice.example/verify.php?t='
+          pdftoppm -r 140 -png -singlefile pdf-fixtures/rx.pdf pdf-fixtures/rx
+          node --check public/assets/js/medical_pdf_viewer.js
+          node --check public/assets/js/medical_verify.js
+      - name: PDF.js canvas browser smoke test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ams-browser" --no-save playwright@1.57.0
+          "$RUNNER_TEMP/ams-browser/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/ams-browser/node_modules" node tests/medical_pdf_viewer_test.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AMS-PDF-V2-synthetic-previews
+          path: pdf-fixtures/
       - name: Isolated database migration and issuance
         env:
           MYSQL_PWD: ams-ci-test-only

@@ -9,16 +9,89 @@ class AMSContinuousPDF {
   private float $fontSize = 11;
   private ?float $fixedHeight = null;
   private array $pageOperations = [];
-  public function __construct(string $format = 'continuous') {
+  private bool $strictPage=false;
+  private ?float $contentBottom=null;
+  public function __construct(string $format = 'continuous', bool $strictPage=false) {
+    $this->strictPage=$strictPage;
     if ($format === 'a5') { $this->width=419.53; $this->fixedHeight=595.28; $this->margin=25; }
     elseif ($format === 'a4') $this->fixedHeight=841.89;
   }
   private function space(float $height): void {
-    if ($this->fixedHeight !== null && $this->y+$height+$this->margin>$this->fixedHeight && $this->operations) {
+    if ($this->fixedHeight !== null && $this->y+$height>($this->contentBottom??($this->fixedHeight-$this->margin)) && $this->operations) {
+      if($this->strictPage)throw new RuntimeException('Isi surat terlalu panjang untuk satu halaman. Ringkas isi tanpa menghilangkan informasi penting.');
       $this->pageOperations[]=$this->operations; $this->operations=[]; $this->y=30;
     }
   }
   public function reserve(float $height): void { $this->space($height); }
+  public function pageWidth(): float {return $this->width;}
+  public function left(): float {return $this->margin;}
+  public function cursor(): float {return $this->y;}
+  public function gap(float $height): void {$this->space($height);$this->y+=$height;}
+  public function protectFooter(float $height): void {
+    if($this->strictPage && $this->fixedHeight!==null)$this->contentBottom=$this->fixedHeight-$this->margin-$height;
+  }
+  public function footerStart(float $height): void {
+    $this->contentBottom=null;
+    $this->space($height);
+    $this->strictPage=true;
+    if($this->fixedHeight!==null)$this->y=max($this->y,$this->fixedHeight-$this->margin-$height);
+  }
+  public function block(string $value,int $size=11,bool $bold=false,string $align='left',float $gap=3,?float $x=null,?float $width=null): void {
+    $x=$x??$this->margin;$width=$width??($this->width-2*$this->margin);
+    foreach(preg_split('/\R/u',$value)?:[''] as $paragraph)foreach($this->wrap($paragraph,$size,$width) as $line){
+      $this->space($size*1.32);
+      $offset=$align==='center'?max(0,($width-$this->estimate($line,$size))/2):0;
+      $this->operations[]=['text',$x+$offset,$this->y,$size,$bold?'F2':'F1',$this->txt($line)];
+      $this->y+=$size*1.32;
+    }
+    $this->y+=$gap;
+  }
+  public function row(array $cells,int $size=10): void {
+    $width=($this->width-2*$this->margin)/count($cells);
+    $lines=[];
+    foreach($cells as $cell){
+      $col=[];
+      foreach(preg_split('/\R/u',(string)$cell)?:[''] as $p)foreach($this->wrap($p,$size,$width-9) as $line)$col[]=$line;
+      $lines[]=$col;
+    }
+    $height=max(array_map('count',$lines))*$size*1.32+5;
+    $this->space($height);
+    // Very long text uses flowing blocks instead of drawing past a page boundary.
+    if($this->fixedHeight!==null&&$height>$this->fixedHeight-30-$this->margin){
+      foreach($cells as $value)$this->block((string)$value,$size);return;
+    }
+    foreach($lines as $i=>$col)foreach($col as $j=>$line)
+      $this->operations[]=['text',$this->margin+$i*$width,$this->y+$j*$size*1.32,$size,$i%2===0?'F2':'F1',$this->txt($line)];
+    $this->y+=$height;
+  }
+  public function identity(string $label,string $value,int $size=10): void {
+    $labelWidth=$this->width<500?88:125;
+    $left=$this->margin;$right=$left+$labelWidth;
+    $lines=[];foreach(preg_split('/\R/u',$value)?:[''] as $p)foreach($this->wrap($p,$size,$this->width-$this->margin-$right-10) as $l)$lines[]=$l;
+    $height=count($lines)*$size*1.28+3;
+    if($this->fixedHeight!==null&&$height>$this->fixedHeight-30-$this->margin){$this->block($label,$size,true);$this->block($value,$size);return;}
+    $this->space($height);
+    $this->operations[]=['text',$left,$this->y,$size,'F2',$this->txt($label)];
+    foreach($lines as $j=>$line)$this->operations[]=['text',$right,$this->y+$size*1.28*$j,$size,'F1',$this->txt(($j===0?': ':'  ').$line)];
+    $this->y+=$height;
+  }
+  public function letterhead(?string $logo,string $clinic,string $address,string $sip): void {
+    $top=$this->y;$x=$this->margin;$end=$top;
+    if($logo){$this->image($logo,46,46,true);$end=$this->y;$this->y=$top;$x+=58;}
+    $w=$this->width-$this->margin-$x;
+    $this->block($clinic,15,true,'left',2,$x,$w);
+    if($address!=='')$this->block($address,9,false,'left',2,$x,$w);
+    if($sip!=='')$this->block('SIP: '.$sip,9,false,'left',2,$x,$w);
+    $this->y=max($this->y,$end)+3;
+  }
+  public function finishFooter(float $bottom): void {
+    if($this->fixedHeight!==null&&max($this->y,$bottom)>$this->fixedHeight-$this->margin)
+      throw new RuntimeException('Informasi penerbit terlalu panjang untuk area QR.');
+    $this->y=max($this->y,$bottom);
+  }
+  public function qrAt(array $matrix,float $size,float $x,float $y): void {$this->operations[]=['qr',$matrix,$x,$y,$size];}
+  public function blueRule(): void {$this->space(12);$this->operations[]=['blueLine',$this->margin,$this->y,$this->width-$this->margin];$this->y+=12;}
+
   public function qr(array $matrix, float $size=105): void {
     $this->space($size+8);
     $this->operations[]=['qr',$matrix,$this->width-$this->margin-$size,$this->y,$size];
@@ -92,7 +165,7 @@ class AMSContinuousPDF {
     $factor=min($maxWidth/$info[0],($this->width-2*$this->margin)/$info[0],$maxHeight/$info[1],1);
     $w=$info[0]*$factor;$h=$info[1]*$factor;
     $key='Im'.(count($this->images)+1);
-    $this->images[$key]=['data'=>$data,'width'=>$info[0],'height'=>$info[1]];
+    $this->images[$key]=['data'=>$data,'width'=>$info[0],'height'=>$info[1],'color'=>($info[2]===IMAGETYPE_JPEG&&($info['channels']??3)===1?'DeviceGray':'DeviceRGB')];
     $this->space($h+10);$this->operations[]=['image',$key,$this->margin,$this->y,$w,$h];$this->y+=$h+10;
   }
   private function renderOperations(array $operations,float $height): string {
@@ -101,6 +174,8 @@ class AMSContinuousPDF {
       if($op[0]==='text') {
         [,$x,$y,$size,$font,$str]=$op;
         $stream.=sprintf("0 g BT /%s %d Tf 1 0 0 1 %.2f %.2f Tm (%s) Tj ET\n",$font,$size,$x,$height-$y-$size,$str);
+      } elseif($op[0]==='blueLine') {
+        $stream.=sprintf("0.02 0.30 0.62 RG 1.6 w %.2f %.2f m %.2f %.2f l S\n",$op[1],$height-$op[2],$op[3],$height-$op[2]);
       } elseif($op[0]==='line') {
         $stream.=sprintf("0.75 G 0.7 w %.2f %.2f m %.2f %.2f l S\n",$op[1],$height-$op[2],$op[3],$height-$op[2]);
       } elseif($op[0]==='qr') {
@@ -126,7 +201,7 @@ class AMSContinuousPDF {
     $bold=$add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
     $refs=[];
     foreach($this->images as $key=>$im) {
-      $refs[]='/'.$key.' '.$add('<< /Type /XObject /Subtype /Image /Width '.$im['width'].' /Height '.$im['height'].' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '.strlen($im['data'])." >>\nstream\n".$im['data']."\nendstream").' 0 R';
+      $refs[]='/'.$key.' '.$add('<< /Type /XObject /Subtype /Image /Width '.$im['width'].' /Height '.$im['height'].' /ColorSpace /'.$im['color'].' /BitsPerComponent 8 /Filter /DCTDecode /Length '.strlen($im['data'])." >>\nstream\n".$im['data']."\nendstream").' 0 R';
     }
     $children=[];
     foreach(array_merge($this->pageOperations,[$this->operations]) as $operations){

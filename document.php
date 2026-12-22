@@ -35,16 +35,18 @@ $title=med_types()[$type];require __DIR__.'/app/views/partials/header.php';
     <div class="doc-toolbar"><strong>Preview <?= e($title) ?></strong><div class="doc-toolbar-actions">
       <?php if($isActive&&!$revisionMode):?>
       <a class="btn secondary" target="_blank" rel="noopener" href="<?= e(url($preview.'&download=1')) ?>">Unduh PDF</a>
-      <a class="btn" target="_blank" rel="noopener" href="<?= e(url($preview.'&format=print')) ?>">Buka / Cetak <?= $type==='rx'?'A5':'A4' ?></a>
+      <a class="btn" href="<?= e(url($preview.'&format=print&print_job=1')) ?>">Cetak <?= $type==='rx'?'A5':'A4' ?> (Print Agent)</a>
       <?php else:?><span class="doc-badge">Draf · tidak valid</span><?php endif;?>
     </div></div>
-    <iframe class="doc-preview-frame" src="<?= e(url($preview)) ?>" title="Preview dokumen PDF"></iframe>
+    <div class="ams-pdf-viewer" data-pdf-url="<?= e(url($preview)) ?>"><p>Memuat preview PDF…</p></div><script type="module" src="<?= e(url('/public/assets/js/medical_pdf_viewer.js')) ?>"></script>
+    <?php if($isActive&&!$revisionMode):?><p class="muted">Cetak: buka file .amsprint dengan AMS Print Agent Windows. PDF tetap dapat diunduh.</p><?php endif;?>
   </section>
   <aside class="doc-preview-rail">
     <section class="card"><h2 class="h1">Informasi Dokumen</h2>
       <p><span class="doc-badge <?= e($status) ?>"><?= e(med_status_label($status)) ?></span></p>
       <p>Nomor: <strong><?= e((string)($doc['document_number']??$source['source_number'])) ?></strong></p>
       <p class="muted"><?= $isActive?'PDF dan QR tersimpan permanen. Perubahan data pasien tidak mengubah dokumen ini.':'Dokumen belum memiliki penerbitan aktif. Periksa seluruh isi sebelum menerbitkan.' ?></p>
+      <?php if($type==='health'&&$canIssue&&med_v2_ready()):?><p><a class="btn secondary" href="<?= e(url('/health_certificates.php?edit_id='.$src)) ?>">Ubah data pemeriksaan</a></p><?php endif;?>
       <?php if($type==='rx'):?><p>Ukuran cetak: A5 (148 × 210 mm)</p><?php endif;?>
       <?php if($isActive):?><a class="btn secondary" target="_blank" rel="noopener" href="<?= e($doc['verification_url']) ?>">Lihat Halaman Verifikasi</a><?php endif;?>
     </section>

@@ -1,0 +1,31 @@
+name: AMS Windows Print Agent
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'print-agent/**'
+      - '.github/workflows/ams-print-agent.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'print-agent/**'
+      - '.github/workflows/ams-print-agent.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r print-agent/requirements.txt
+      - run: python -m unittest discover -s print-agent -p "test_*.py"
+      - run: pyinstaller --onefile --collect-all pypdfium2 --collect-all pypdfium2_raw --windowed --name AMSPrintAgent print-agent/ams_print_agent.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AMS-Windows-Print-Agent
+          path: |
+            dist/AMSPrintAgent.exe
+            print-agent/README.md
