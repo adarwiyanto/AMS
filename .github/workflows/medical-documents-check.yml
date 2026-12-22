@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       mysql:
         image: mysql:8.0
@@ -48,7 +48,7 @@ jobs:
       - name: PDF.js canvas browser smoke test
         run: |
           npm install --prefix "$RUNNER_TEMP/ams-browser" --no-save playwright@1.57.0
-          "$RUNNER_TEMP/ams-browser/node_modules/.bin/playwright" install chromium
+          "$RUNNER_TEMP/ams-browser/node_modules/.bin/playwright" install --with-deps chromium
           NODE_PATH="$RUNNER_TEMP/ams-browser/node_modules" node tests/medical_pdf_viewer_test.cjs
       - uses: actions/upload-artifact@v4
         with:
